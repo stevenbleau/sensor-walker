@@ -6,14 +6,14 @@
 // Runs last: it deletes the simulated year. Run `npm run sim:year` again to get it back.
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import {
   batch, createUser, createWalker, grantAccess, ingest, rest, seconds, totals, utcMidnightDaysAgo,
 } from "../../supabase/tests/helpers.mjs";
 import { definitions, device as deviceCfg, history } from "../config.mjs";
 import { loadHistory, manifestFile } from "../lib/load-history.mjs";
-import { loginFile, simulatedUserIds } from "../lib/login.mjs";
+import { loginFile, savedPassword, simulatedUserIds } from "../lib/login.mjs";
 import { runOfflineResend } from "../lib/run-scenario.mjs";
 import { connect } from "../lib/stack.mjs";
 import { runCommand } from "./helpers.mjs";
@@ -131,6 +131,8 @@ test("one command deletes everything simulated and leaves the real walker untouc
   before_ = await realSnapshot();
   assert.equal(before_.samples.length, 901);
   assert.ok(existsSync(loginFile) && existsSync(manifestFile));
+  const passwordBefore = savedPassword();
+  assert.ok(passwordBefore, "no saved password before the delete");
 
   const r = runCommand("simulator/delete-simulated.mjs");
   assert.equal(r.status, 0, r.output);
@@ -148,7 +150,10 @@ test("one command deletes everything simulated and leaves the real walker untouc
   }
   assert.deepEqual(await simulatedUserIds(db), [], "the simulated login remains");
   assert.equal((await db.query("select count(*)::int as n from auth.users where id = any($1::uuid[])", [simulatedUsers])).rows[0].n, 0);
-  assert.ok(!existsSync(loginFile), "the password file remains");
+  // The login is gone from the database. Its password stays in the git-ignored file, alone, so the
+  // next load makes the same login again (Steven: the same email and password for every session).
+  assert.equal(savedPassword(), passwordBefore, "the delete command changed or lost the saved password");
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(loginFile, "utf8"))).sort(), ["email", "note", "password"]);
   assert.ok(!existsSync(manifestFile), "the manifest remains");
 
   // The real walker, its data, its user and that user's rows are exactly as they were.
@@ -162,4 +167,5 @@ test("the delete command is safe to run again with nothing to delete", async () 
   assert.equal(r.status, 0, r.output);
   assert.match(r.output, /Deleted 0 simulated walker/);
   assert.deepEqual(await realSnapshot(), before_);
+  assert.ok(savedPassword(), "a second delete lost the saved password");
 });
