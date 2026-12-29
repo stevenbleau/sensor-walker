@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { clearUserData, ensureSecondUser, open, removeSecondUser, reportDir, signIn, withDb } from "../support";
+import { clearUserData, dayWithData, ensureSecondUser, open, removeSecondUser, reportDir, signIn, withDb } from "../support";
 
 const ROUTES = ["latest", "day", "week", "month", "year", "custom", "goals", "walker"];
 const UNFINISHED = /undefined|NaN|\bnull\b|Invalid Date|\[object|TODO|lorem|coming soon|not set up|—\s*lb|-- ?lb/i;
@@ -28,7 +28,7 @@ const pageText = (page: Page) => page.locator("body").innerText();
 test("the simulated walker with no goal and no baseline: every page is complete", async ({ page }) => {
   await signIn(page);
   for (const route of ROUTES) {
-    await open(page, route);
+    await open(page, route === "day" ? dayWithData() : route);
     const text = await pageText(page);
     expect(text, route).not.toMatch(UNFINISHED);
     expect(text, route).not.toMatch(JUDGING);

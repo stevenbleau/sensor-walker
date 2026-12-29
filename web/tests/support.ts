@@ -253,6 +253,18 @@ export function emptyWeek(): string {
 }
 
 /** The most recent complete Monday-to-Sunday week before the current one in which every day has enough data. */
+/**
+ * The Day view's route for a day that has walking: today, or the latest such day when today has none
+ * yet (the simulated year ends at the moment it was loaded, so just after midnight today is empty).
+ */
+export function dayWithData(): string {
+  const days = manifest().days;
+  if ((days.find((d) => d.date === today())?.walking_seconds ?? 0) > 0) return "day";
+  const last = [...days].reverse().find((d) => d.walking_seconds > 0);
+  if (!last) throw new Error("no day with walking in the manifest");
+  return `day/${last.date}`;
+}
+
 export function fullWeeks(count: number, before = mondayOf(today())): string[] {
   const byDate = new Map(manifest().days.map((d) => [d.date, d]));
   const out: string[] = [];

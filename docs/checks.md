@@ -94,6 +94,11 @@ GitHub Pages would serve it, with the browser's clock set to Tokyo time so that 
 browser's time zone instead of the walker's would show. Expected numbers come from the simulator's
 manifest (`simulator/.local/manifest.json`), not from the app's own code.
 
+The simulated year ends at the moment it is loaded, so which days are missing, and whether today has
+any data yet, changes with the date and the hour. Three browser tests assumed otherwise and failed when
+run just after midnight on 2026-12-29; they now pick a day that has walking (`dayWithData` in
+`web/tests/support.ts`) and accept a missing day in the comparison week. The app was not changed for this.
+
 | Acceptance check (plan section 10, milestone 3) | Test file |
 | --- | --- |
 | Every view shows the simulator's known trend correctly: Latest, Day, Week, Month, Year and Custom equal the manifest | `web/tests/e2e/01-views.spec.ts` |
