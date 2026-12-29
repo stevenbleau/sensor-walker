@@ -1,0 +1,143 @@
+# Database and ingest (milestone 1)
+
+Everything here is in `supabase/`: the migrations, the `ingest` Edge Function and the tests.
+The spec is `sensor-walker-plan.md`, sections 5, 7 and 9. This is a tracking prototype, not a medical device.
+
+## Tables
+
+| Table | One row is | Notes |
+| --- | --- | --- |
+| `walkers` | A walker | `label`, `time_zone` (IANA name), `token_hash`, `distance_per_count_mm` (default 50), `height_setting`, `weight_display_factor` (default 1.0), `firmware_version`, `last_seen_at` |
+| `walker_access` | A user who may see a walker | The owner adds rows by hand |
+| `goals` | A target average in pounds for a date range | `direction` is `at_or_under` or `at_least` and is required. Past goals are kept |
+| `baselines` | A date range the user picked | At most one per walker has `is_active = true` |
+| `samples` | One second of raw readings | `t`, `l`, `r` (signed pounds), `lc`, `rc` (wheel counts). Primary key `(walker_id, t)` |
+| `minute_summaries` | One UTC minute | `active_seconds`, `walking_seconds`, `weight_sum_left_lb`, `weight_sum_right_lb`, `peak_weight_lb`, `distance_mm` |
+| `walks` | One walk | `started_at` and `ended_at` are its first and last walking second; `walking_seconds`, `weight_sum_lb`, `peak_weight_lb`, `distance_mm` |
+| `events` | Zeroing, sleep, wake, check-in, faults, calibration, height changes | Unique on `(walker_id, t, type)` |
+| `commands` | A request from the app, such as `zero` | `status`: `pending`, `sent`, `done`, `failed`; `result` |
+| `app_config` | The single config row | Not in the plan's table list. Holds the [assumed] values (below) |
+
+View `daily_summaries`: the minute rows grouped into the walker's local days, with `avg_weight_lb`,
+`avg_speed_mm_per_s` and `enough_data` computed from the sums.
+
+No table holds a person's name or health details. People appear only as auth user IDs.
+`weight_display_factor` is stored but not applied here; all stored pounds are as measured.
+
+## Definitions as built (plan section 5)
+
+| Term | Rule in the database |
+| --- | --- |
+| Moving | A wheel counted in this second or the one before it (a 2 second window) |
+| Walking second | A sample that is moving |
+| In use | Either leg over 4 lb, or a wheel counted within the last 10 seconds |
+| Weight | Left + right. In sums and peaks each leg below zero counts as zero. The raw signed value stays in `samples` |
+| Average weight | `(weight_sum_left_lb + weight_sum_right_lb) / walking_seconds`, summed over the period first |
+| Distance | `(left counts + right counts) / 2 x distance_per_count_mm` |
+| Average speed | `distance_mm / walking_seconds` |
+| Walk | Walking seconds joined while fewer than 60 seconds without walking separate them; kept if it has at least 10 walking seconds |
+| Peak weight | The heaviest walking second. Standing and leaning are not counted |
+| Enough data | At least 10 minutes of walking in the period |
+
+**Never average averages.** Minutes, walks and days store sums and walking seconds. Divide only at the end.
+
+Days are grouped by `walkers.time_zone`, so a day in a daylight saving change is 23 or 25 hours long.
+
+## The [assumed] values
+
+All in the one row of `public.app_config`:
+
+| Column | Default | Plan |
+| --- | --- | --- |
+| `moving_window_seconds` | 2 | Moving [assumed] |
+| `walk_gap_seconds` | 60 | Walk [assumed] |
+| `min_walk_seconds` | 10 | Walk [assumed] |
+| `enough_data_minutes` | 10 | Enough data [assumed] |
+| `sample_retention_days` | 90 | Retention [assumed] |
+| `one_goal_per_day` | true | Goals [assumed] |
+| `in_use_min_lb`, `in_use_window_seconds` | 4, 10 | In use (not marked assumed, kept here too) |
+
+To change one: `update public.app_config set walk_gap_seconds = 45;` then rebuild the summaries that
+should use it: `select public.rebuild_summaries('<walker id>', '<from>', '<to>');`. Rebuild only ranges
+whose per-second samples still exist. A rebuild over purged days would replace their summaries with nothing.
+The same applies after changing a walker's `distance_per_count_mm`.
+
+## Ingest contract
+
+```
+POST <project URL>/functions/v1/ingest
+x-walker-token: <the walker's secret token>
+content-type: application/json
+```
+
+Request, as in plan section 7:
+
+```json
+{
+  "firmware": "0.1.0",
+  "sent_at": "2026-12-28T23:15:00Z",
+  "samples": [{"t": "2026-12-28T23:10:01Z", "l": 9.4, "r": 8.7, "lc": 9, "rc": 9}],
+  "events": [{"t": "2026-12-28T23:09:58Z", "type": "wake", "data": {"source": "wheel"}}],
+  "command_results": [{"id": "<command id>", "status": "done", "result": {}}]
+}
+```
+
+- Times are UTC and end in `Z`. Sample times are cut to the whole second.
+- `l` and `r` are pounds and may be negative. `lc` and `rc` are whole counts, 0 or more.
+- Event `type` is lower_snake_case. `data` is an object and optional.
+- `command_results[].status` is `done` or `failed`. `result` is an object and optional. (The plan leaves this shape open; this is the shape built.)
+- Limits per upload: 5000 samples, 500 events, 50 command results, 1 MB.
+- A sample or event stamped more than an hour ahead of the server is refused.
+
+Responses:
+
+| Status | Meaning | What the walker does |
+| --- | --- | --- |
+| 200 `{"accepted": n, "commands": [{"id": "…", "type": "zero"}]}` | All `n` samples sent are safely handled | Delete those samples. Run the commands |
+| 400 `{"error": "…"}` | The body is malformed. Nothing was stored | Fix the firmware; resending will not help |
+| 401 | Missing or wrong token. Nothing was stored | Keep the samples |
+| 500 | Storing failed. Nothing was stored | Keep the samples and retry later |
+
+Rules:
+
+- **Safe to repeat.** A sample already stored for that walker and second is skipped, so a resend changes
+  no total. `accepted` still counts it, so the walker can delete it. Events repeat safely on walker + time + type.
+- One upload is one database transaction: samples, events, command results and the rebuilt summaries
+  are all stored, or none are.
+- After new samples arrive, the minutes and walks they can touch are deleted and recomputed from the raw
+  samples. This is the same for live and late batches, so a late batch can extend, join or split walks.
+- A command is returned at every upload until the walker reports a result for it. The firmware must
+  treat a command ID it has already run as done and report the result again.
+- A sample older than the retention period less one day is acknowledged but not stored.
+
+### Tokens
+
+Each walker has its own random token. The database stores only its SHA-256 hash (`walkers.token_hash`),
+and logged-in users cannot read that column. To add a walker, the owner makes a token, keeps it for
+`firmware/include/secrets.h`, and inserts the hash:
+
+```sql
+insert into public.walkers (label, time_zone, token_hash)
+values ('Walker 1', 'America/Chicago', encode(sha256('<token>'::bytea), 'hex'));
+insert into public.walker_access (user_id, walker_id) values ('<auth user id>', '<walker id>');
+```
+
+`openssl rand -hex 32` makes a suitable token.
+
+## Security
+
+- Row Level Security is on for every table. Table privileges are granted explicitly, never by default.
+- Anonymous: no privileges at all.
+- Logged in: read rows for walkers listed for them in `walker_access`; insert `commands`, `goals` and
+  `baselines` for those walkers; update and delete their `baselines` (the plan's web app needs this);
+  read `app_config`. Nothing else. `walkers.token_hash` is not readable, so the web app must name the
+  walker columns it wants rather than `select=*`.
+- `ingest_batch`, `rebuild_summaries` and `purge_old_samples` can be run only with the service role.
+- The service role key is used only inside the Edge Function, from the environment Supabase provides.
+  It is not in this repository. Public sign-up is off in `supabase/config.jsonc`.
+
+## Retention
+
+`select public.purge_old_samples();` deletes per-second samples older than `sample_retention_days` for
+all walkers and returns how many. Summaries and walks are kept. It is **not scheduled**: nothing deletes
+data until someone runs it or a schedule is added in a later milestone.

@@ -8,9 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "db:start": "supabase start -x studio,storage-api,imgproxy,realtime,mailpit,postgres-meta,logflare,vector,supavisor",
-    "db:stop": "supabase stop",
-    "db:reset": "supabase db reset",
+    "supabase": "node scripts/supabase-local.mjs",
+    "db:start": "node scripts/supabase-local.mjs start -x studio,storage-api,imgproxy,realtime,mailpit,postgres-meta,logflare,vector,supavisor",
+    "db:stop": "node scripts/supabase-local.mjs stop",
+    "db:reset": "node scripts/supabase-local.mjs db reset",
     "test:m1": "node --test --test-concurrency=1 supabase/tests/",
     "check:m1": "npm run db:start && npm run db:reset && npm run test:m1"
   },
