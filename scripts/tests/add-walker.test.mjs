@@ -152,3 +152,26 @@ test("uses the project the environment file points at, and never prints its key"
   assert.match(run(["--label", "x", "--time-zone", "UTC", "--wheel-sensors", "1", "--email", user.email, "--project-file", emptyFile]).err, /must define SUPABASE_URL and SUPABASE_SECRET_KEY/);
   assert.match(run(["--label", "x", "--time-zone", "UTC", "--wheel-sensors", "1", "--email", user.email, "--project-file", join(tmp, "missing")]).err, /does not exist/);
 });
+
+test("--simulated flags the walker, so the web app shows \"Simulated data\", and says how to feed it", async () => {
+  const label = `Simulated live walker ${unique()}`;
+  const r = run(["--label", label, "--time-zone", "America/Chicago", "--wheel-sensors", "2", "--email", user.email, "--simulated"]);
+  assert.equal(r.status, 0, r.all);
+  assertNoSecretKey(r.all);
+  const { rows } = await db.query("select id, is_simulated, wheel_sensors, token_hash from public.walkers where label = $1", [label]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].is_simulated, true);
+  assert.match(r.out, /simulated      yes/);
+  assert.match(r.out, /npm run sim:live -- --url .* --token-file <that file> --wheel-sensors 2/);
+  // The token is still printed exactly once and only its hash is stored.
+  const tokens = [...r.out.matchAll(/^#define WALKER_TOKEN "([0-9a-f]{64})"$/gm)];
+  assert.equal(tokens.length, 1);
+  assert.equal(r.out.split(tokens[0][1]).length - 1, 1);
+  assert.equal(rows[0].token_hash, sha256Hex(tokens[0][1]));
+  // The user reads the flag the web app's label depends on.
+  const seen = await rest(`walkers?id=eq.${rows[0].id}&select=is_simulated`, { jwt: user.jwt });
+  assert.deepEqual(seen.json, [{ is_simulated: true }]);
+  // Without the option a walker is real, as before; the option takes no value.
+  assert.match(run(["--label", `x ${unique()}`, "--time-zone", "UTC", "--wheel-sensors", "1", "--email", user.email, "--simulated=maybe"]).err, /--simulated takes no value/);
+  await db.query("delete from public.walkers where id = $1", [rows[0].id]);
+});

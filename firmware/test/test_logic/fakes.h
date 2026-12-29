@@ -169,10 +169,13 @@ struct FakeNet : wl::Net {
   std::vector<ServerResult> results;
   std::vector<wl::Command> commands;             // waiting for a result
   unsigned duplicateSamples;
+  int nows;                // uploads that carried a "now" object
+  std::string lastNow;     // the newest of them, as sent
+  std::vector<std::string> nowTimes;   // its "t", one per upload that carried one
 
   explicit FakeNet(FakeHal& h) : hal(h), wifi(true), ntp(true), utcBaseMs(1798499401000LL), driftMs(0), forceStatus(0), rejectNext(0),
       loseReplies(0), garbleReply(false), connects(0), connectFailures(0), timeSyncs(0), posts(0), disconnects(0),
-      connected(false), duplicateSamples(0) {}
+      connected(false), duplicateSamples(0), nows(0) {}
 
   bool connect() {
     connects++;
@@ -264,14 +267,27 @@ struct FakeNet : wl::Net {
       }
       i += obj.size() ? obj.size() : 1;
     }
+    size_t nAt = body.find(",\"now\":{");
+    if (nAt != std::string::npos) {
+      size_t next;
+      nows++;
+      lastNow = object(body, nAt + 7);
+      nowTimes.push_back(between(lastNow, 0, "\"t\":\"", "\"", &next));
+    }
     return n;
   }
 
+  // The blocking upload of the plan's 5-minute behavior: the caller waits for it.
   int post(const std::string& body, std::string* reply) {
-    posts++;
     hal.advance(1500);
+    if (!connected) { posts++; bodies.push_back(body); return -1; }
+    return serve(body, reply);
+  }
+
+  // What the server does with one upload, taking no time. Also used by the live uploader below.
+  int serve(const std::string& body, std::string* reply) {
+    posts++;
     bodies.push_back(body);
-    if (!connected) return -1;
     if (forceStatus) { *reply = "{\"error\":\"test\"}"; return forceStatus; }
     if (rejectNext > 0) { rejectNext--; *reply = "{\"error\":\"samples[0].t is in the future\"}"; return 400; }
     unsigned n = store(body);
@@ -300,5 +316,73 @@ struct FakeNet : wl::Net {
   const ServerEvent* lastEvent(const char* type) const {
     for (size_t k = events.size(); k > 0; k--) if (events[k - 1].type == type) return &events[k - 1];
     return 0;
+  }
+};
+
+// The background uploader of live mode (on the device: its own task on the other core). Here an
+// upload takes `latencyMs` of the fake clock, and NOTHING in this class moves that clock: if the
+// logic waited for an upload, the tests would hang instead of passing.
+struct FakeUplink : wl::Uplink {
+  FakeHal& hal;
+  FakeNet& net;
+  bool started;
+  uint64_t onlineAt;
+  bool timeGiven;
+  uint32_t joinMs;       // Wi-Fi join and TLS handshake after start()
+  uint32_t latencyMs;    // one upload, from send() to its answer
+  uint32_t timeoutMs;    // an upload whose reply never comes is given up after this
+  bool busy, served;
+  uint64_t sentAtMs;
+  int status;
+  std::string body, reply;
+  int starts, stops, sends, abandoned, refused;
+  std::vector<uint64_t> sendTimes;
+
+  FakeUplink(FakeHal& h, FakeNet& n) : hal(h), net(n), started(false), onlineAt(0), timeGiven(false), joinMs(2500),
+      latencyMs(300), timeoutMs(5000), busy(false), served(false), sentAtMs(0), status(0), starts(0), stops(0), sends(0),
+      abandoned(0), refused(0) {}
+
+  void start() {
+    starts++;
+    if (!started) { started = true; onlineAt = hal.now + joinMs; timeGiven = false; }
+  }
+  void stop() {
+    stops++;
+    if (busy) abandoned++;
+    busy = false;
+    started = false;
+  }
+  bool online() { return started && net.wifi && hal.now >= onlineAt; }
+  bool takeTime(int64_t* utcMs, uint64_t* uptimeMs) {
+    if (!online() || !net.ntp || timeGiven) return false;
+    timeGiven = true;
+    net.timeSyncs++;
+    *utcMs = net.utcBaseMs + (int64_t)hal.now + net.driftMs;
+    *uptimeMs = hal.now;
+    return true;
+  }
+  bool send(const std::string& b) {
+    if (!online() || busy) { refused++; return false; }
+    busy = true;
+    served = false;
+    body = b;
+    sentAtMs = hal.now;
+    sends++;
+    sendTimes.push_back(hal.now);
+    return true;
+  }
+  bool takeResult(int* outStatus, std::string* outReply) {
+    if (!busy || hal.now < sentAtMs + latencyMs) return false;
+    if (!served) {
+      served = true;
+      reply.clear();
+      status = net.wifi ? net.serve(body, &reply) : -1;   // Wi-Fi dropped while it was on its way
+    }
+    // No reply at all: the real uploader waits for its timeout before it gives up.
+    if (status <= 0 && hal.now < sentAtMs + timeoutMs) return false;
+    busy = false;
+    *outStatus = status;
+    *outReply = reply;
+    return true;
   }
 };

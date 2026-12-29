@@ -388,7 +388,7 @@ export function Chart({
   );
 }
 
-export type Swatch = "series" | "compare" | "compare-dashed" | "goal" | "baseline" | "now" | "hollow" | "marker" | "bar" | "bar-compare" | "bar-now" | "dot" | "dot-compare" | "nodata";
+export type Swatch = "ink" | "series" | "compare" | "compare-dashed" | "goal" | "baseline" | "now" | "hollow" | "marker" | "bar" | "bar-compare" | "bar-now" | "dot" | "dot-compare" | "nodata";
 
 /** The legend's swatches, at the Figma sizes: a 16 by 3 px rounded bar for a line, three 4 by 3 px dashes for a dashed one, a 10 px dot. */
 const SWATCH_W: Partial<Record<Swatch, number>> = { dot: 10, "dot-compare": 10, now: 10, hollow: 10, bar: 10, "bar-compare": 10, "bar-now": 10, nodata: 12, marker: 6 };
@@ -402,6 +402,7 @@ export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }
           <li key={it.label} data-swatch={it.swatch}>
             <svg width={w} height="16" viewBox={`0 0 ${w} 16`} aria-hidden="true" focusable="false">
               {it.swatch === "series" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar" />}
+              {it.swatch === "ink" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar-now" />}
               {it.swatch === "compare" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar-compare" />}
               {it.swatch === "compare-dashed" && [0, 6, 12].map((x) => <rect key={x} x={x} y="6.5" width="4" height="3" rx="1" className="swatch-dash" />)}
               {it.swatch === "dot" && <circle cx="5" cy="8" r="5" className="matrix-dot" />}

@@ -24,9 +24,13 @@ struct Rig {
   FakeNet net;
   FakeBlocks blocks;
   FakeKv kv;
+  FakeUplink uplink;
   App* app;
 
-  Rig() : cfg(makeConfig()), net(hal), app(0) {
+  // 300: the plan's upload every 5 minutes with Wi-Fi off in between. Every test written for
+  // milestone 4 runs with it, unchanged. The live tests at the end use 1 (the default in config.h).
+  explicit Rig(uint32_t uploadIntervalS = 300) : cfg(makeConfig()), net(hal), uplink(hal, net), app(0) {
+    cfg.uploadIntervalS = uploadIntervalS;
     // As after the calibrate mode: 1000 counts a pound on both sides.
     Calibration cal;
     cal.countsPerLb[0] = cal.countsPerLb[1] = 1000.0f;
@@ -37,7 +41,7 @@ struct Rig {
 
   void boot() {
     delete app;
-    app = new App(cfg, hal, net, blocks, kv);
+    app = new App(cfg, hal, net, blocks, kv, &uplink);
     app->begin();
   }
   // Power lost and back: the time since boot starts again, flash is kept.
@@ -87,7 +91,10 @@ void test_config_holds_the_plans_numbers() {
   TEST_ASSERT_EQUAL(2, c.movingWindowS);
   TEST_ASSERT_EQUAL(10, c.inUseWindowS);
   TEST_ASSERT_EQUAL_FLOAT(4.0f, c.inUseMinLb);
-  TEST_ASSERT_EQUAL(300, c.batchIntervalS);
+  TEST_ASSERT_EQUAL(1, c.uploadIntervalS);         // Steven, 2026-12-29: live, one upload a second
+  TEST_ASSERT_TRUE(c.live());
+  c.uploadIntervalS = 300;                         // the plan's value is one setting away
+  TEST_ASSERT_FALSE(c.live());
   TEST_ASSERT_EQUAL(120, c.sleepAfterIdleS);
   TEST_ASSERT_EQUAL(5, c.loadPollS);
   TEST_ASSERT_EQUAL(3600, c.checkInIntervalS);
@@ -1385,6 +1392,373 @@ void test_powerbank_run_history() {
   TEST_ASSERT_EQUAL(0, h.wakes[RunHistory::kRuns - 1]);  // older than the history holds
 }
 
+// ============================================================ live uploads (Steven, 2026-12-29)
+// UPLOAD_INTERVAL_S is 1: while awake, Wi-Fi stays on and one upload a second goes out in the
+// background, with the current reading ("now") in every one. FakeUplink never moves the clock, so
+// these tests would hang, not pass, if the sampling loop waited for an upload.
+
+// Every second from the first to the last one the server holds is there: none skipped.
+static int missingSeconds(const FakeNet& net) {
+  if (net.samples.empty()) return -1;
+  std::set<long> have;
+  for (std::map<std::string, ServerSample>::const_iterator it = net.samples.begin(); it != net.samples.end(); ++it) {
+    int h, m, sec;
+    sscanf(it->first.c_str() + 11, "%d:%d:%d", &h, &m, &sec);
+    have.insert(h * 3600L + m * 60L + sec);
+  }
+  long first = *have.begin(), last = *have.rbegin();
+  return (int)((last - first + 1) - (long)have.size());
+}
+
+void test_live_json_now_is_exactly_the_contract() {
+  NowReading now;
+  now.t = 1798499401u;
+  now.l10 = 415;
+  now.r10 = -3;
+  now.lc = 11;
+  now.rc = 0;
+  now.inUse = true;
+  now.moving = true;
+  now.sleeping = false;
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"firmware\":\"0.5.0\",\"sent_at\":\"2026-12-28T23:15:00Z\",\"samples\":[],\"events\":[],\"command_results\":[],"
+      "\"now\":{\"t\":\"2026-12-28T23:10:01Z\",\"l\":41.5,\"r\":-0.3,\"lc\":11,\"rc\":0,\"in_use\":true,\"moving\":true,\"sleeping\":false}}",
+      buildUpload("0.5.0", 1798499700u, std::vector<Sample>(), std::vector<Event>(), std::vector<CommandResult>(), &now).c_str());
+  now.inUse = now.moving = false;
+  now.sleeping = true;
+  std::string body = buildUpload("0.5.0", 1798499700u, std::vector<Sample>(), std::vector<Event>(), std::vector<CommandResult>(), &now);
+  TEST_ASSERT_TRUE(contains(body, "\"in_use\":false,\"moving\":false,\"sleeping\":true}}"));
+}
+
+void test_live_one_upload_a_second_while_awake() {
+  Rig r(1);
+  r.boot();
+  TEST_ASSERT_TRUE(r.app->live());
+  TEST_ASSERT_EQUAL(1, r.uplink.starts);                   // Wi-Fi is kept on from boot
+  r.run(5);                                                // joined, time known
+  r.walk(40, 35, 12, 0);
+  int sends = r.uplink.sends;
+  uint64_t from = r.hal.now;
+  r.run(60);
+  TEST_ASSERT_INT_WITHIN(1, 60, r.uplink.sends - sends);   // one a second
+  // Evenly: never two in one second, never a second without one.
+  for (size_t i = 1; i < r.uplink.sendTimes.size(); i++) {
+    if (r.uplink.sendTimes[i] < from + 2000) continue;
+    uint64_t gap = r.uplink.sendTimes[i] - r.uplink.sendTimes[i - 1];
+    TEST_ASSERT_TRUE(gap >= 900 && gap <= 1100);
+  }
+  // The blocking upload of the plan is not used while awake, and Wi-Fi is not switched off.
+  TEST_ASSERT_EQUAL(1, r.net.connects);                    // the one at boot
+  TEST_ASSERT_EQUAL(0, r.uplink.stops);
+  // Samples reach the server within about a second, and none is skipped.
+  TEST_ASSERT_INT_WITHIN(2, 60, (int)r.net.samples.size());
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  TEST_ASSERT_EQUAL(0, (int)r.app->storedBlocks());        // nothing needs flash while uploads succeed
+  TEST_ASSERT_TRUE(r.app->pendingSamples() <= 2);
+}
+
+void test_live_now_is_in_every_upload_in_use_or_not() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  int posts = r.net.posts, nows = r.net.nows;
+  // Awake with nothing on it: no samples are recorded (plan section 6), but "now" still goes out.
+  r.run(30);
+  TEST_ASSERT_INT_WITHIN(1, 30, r.net.posts - posts);
+  TEST_ASSERT_EQUAL(r.net.posts - posts, r.net.nows - nows);
+  TEST_ASSERT_EQUAL(0, (int)r.net.samples.size());
+  TEST_ASSERT_TRUE(contains(r.net.lastNow, "\"in_use\":false,\"moving\":false,\"sleeping\":false"));
+  TEST_ASSERT_TRUE(contains(r.net.lastNow, "\"lc\":0,\"rc\":0"));
+
+  // Leaning on it without rolling: in use, not moving, with the pounds of that second.
+  r.walk(40, 35, 0, 0);
+  r.run(5);
+  TEST_ASSERT_TRUE(contains(r.net.lastNow, "\"l\":40.0,\"r\":35.0,\"lc\":0,\"rc\":0,\"in_use\":true,\"moving\":false,\"sleeping\":false"));
+
+  // Walking: moving, with that second's wheel counts.
+  posts = r.net.posts; nows = r.net.nows;
+  r.walk(40, 35, 12, 0);
+  r.run(20);
+  TEST_ASSERT_EQUAL(r.net.posts - posts, r.net.nows - nows);
+  TEST_ASSERT_TRUE(contains(r.net.lastNow, "\"lc\":12,\"rc\":0,\"in_use\":true,\"moving\":true,\"sleeping\":false"));
+  // Each "now" is a newer second than the one before it.
+  for (size_t i = 1; i < r.net.nowTimes.size(); i++) TEST_ASSERT_TRUE(r.net.nowTimes[i] > r.net.nowTimes[i - 1]);
+  // Every body is a full upload with all the contract's fields.
+  TEST_ASSERT_TRUE(contains(r.net.bodies.back(), "\"firmware\":\"" FIRMWARE_VERSION "\""));
+  TEST_ASSERT_TRUE(contains(r.net.bodies.back(), "\"samples\":[{"));
+}
+
+void test_live_sampling_does_not_wait_for_a_slow_upload() {
+  Rig r(1);
+  r.uplink.latencyMs = 3600;            // every upload takes 3.6 s
+  r.boot();
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  int sends = r.uplink.sends;
+  r.run(120);
+  // Uploads are as frequent as the network allows: one at a time, about every 4 s.
+  TEST_ASSERT_INT_WITHIN(3, 30, r.uplink.sends - sends);
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  // Yet every second of the walk was sampled and reached the server: none lost, none doubled.
+  TEST_ASSERT_INT_WITHIN(2, 130, (int)r.net.samples.size());   // 120 s walking + 10 s the wheel counts as recent
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());
+  TEST_ASSERT_EQUAL(0, (int)r.app->droppedSamples());
+  // The weight was read all the way through: the seconds hold the real load, not gaps.
+  int walking = 0;
+  for (std::map<std::string, ServerSample>::const_iterator it = r.net.samples.begin(); it != r.net.samples.end(); ++it) {
+    if (it->second.lc > 0 && fabs(it->second.l - 40.0) < 0.11) walking++;
+  }
+  TEST_ASSERT_INT_WITHIN(3, 120, walking);   // all but the second in which the load came on
+}
+
+void test_live_a_failed_upload_loses_nothing_and_the_backlog_drains() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  r.run(20);
+  size_t before = r.net.samples.size();
+  r.net.forceStatus = 500;              // the server cannot store, for 11 minutes
+  r.run(660);
+  TEST_ASSERT_EQUAL((int)before, (int)r.net.samples.size());
+  TEST_ASSERT_EQUAL(0, r.blocks.removes);                  // nothing deleted without a confirmation
+  TEST_ASSERT_TRUE(r.app->storedBlocks() >= 2);            // the backlog moved to flash, 5 minutes a block
+  TEST_ASSERT_TRUE(r.app->failedUploads() > 100);
+  TEST_ASSERT_FALSE(r.app->asleep());
+
+  r.net.forceStatus = 0;                // the server is back
+  int posts = r.net.posts;
+  r.run(10);
+  // The backlog drains a block an upload: 11 minutes are gone within seconds.
+  TEST_ASSERT_EQUAL(0, (int)r.app->storedBlocks());
+  TEST_ASSERT_TRUE(r.app->pendingSamples() <= 2);
+  TEST_ASSERT_TRUE(r.net.posts - posts <= 11);
+  TEST_ASSERT_INT_WITHIN(3, 690, (int)r.net.samples.size());
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  TEST_ASSERT_EQUAL(0, (int)r.app->droppedSamples());
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());    // every wheel count arrived exactly once
+  // The failures are reported once, as one event, not one a second.
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("fault", "upload_failed"));
+  TEST_ASSERT_EQUAL(0, (int)r.app->failedUploads());
+}
+
+void test_live_a_lost_reply_is_resent_and_changes_nothing() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  r.run(10);
+  r.net.loseReplies = 3;                // the server stores three uploads, but the walker never hears
+  r.run(40);
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  TEST_ASSERT_TRUE(r.net.duplicateSamples > 0);            // they were sent again ...
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());    // ... and counted once
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  TEST_ASSERT_EQUAL(0, (int)r.app->storedBlocks());
+}
+
+void test_live_wifi_down_keeps_sampling_and_storing_without_blocking() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  r.run(10);
+  r.net.wifi = false;                   // the router is unplugged for 30 minutes (milestone 6)
+  uint64_t from = r.hal.now;
+  int sends = r.uplink.sends;
+  r.run(1800);
+  TEST_ASSERT_EQUAL(sends, r.uplink.sends);                // nothing can be sent ...
+  TEST_ASSERT_EQUAL(1, r.net.connects);                    // ... and the loop never stops to try (no blocking connect)
+  TEST_ASSERT_INT_WITHIN(1, 1800000, (int)(r.hal.now - from));
+  TEST_ASSERT_INT_WITHIN(1, 6, (int)r.app->storedBlocks());   // 30 minutes in flash
+  r.net.wifi = true;
+  r.run(15);
+  TEST_ASSERT_EQUAL(0, (int)r.app->storedBlocks());
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  TEST_ASSERT_INT_WITHIN(3, 1835, (int)r.net.samples.size());
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());
+  TEST_ASSERT_EQUAL(0, (int)r.app->droppedSamples());
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("fault", "upload_failed"));
+}
+
+void test_live_a_refused_body_does_not_block_the_queue() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  r.run(10);
+  r.net.rejectNext = 1;                 // the server answers 400 once
+  r.run(20);
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("fault", "upload_rejected"));
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("fault", "samples_dropped"));
+  TEST_ASSERT_TRUE(r.app->droppedSamples() >= 1 && r.app->droppedSamples() <= 3);   // only what that one body carried
+  TEST_ASSERT_INT_WITHIN(3, 40 - (int)r.app->droppedSamples(), (int)r.net.samples.size());
+}
+
+void test_live_sleep_rules_are_unchanged_and_the_last_upload_says_asleep() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  r.run(30);
+  r.stop();
+  uint64_t stopped = r.hal.now;
+  r.run(125);
+  TEST_ASSERT_FALSE(r.app->asleep());
+  TEST_ASSERT_FALSE(contains(r.net.lastNow, "\"sleeping\":true"));
+  TEST_ASSERT_TRUE(r.runUntilAsleep(20));
+  double idle = (r.hal.now - stopped) / 1000.0;
+  TEST_ASSERT_TRUE(idle >= 129 && idle <= 142);            // 10 + 120 s, plus the last upload: as with 300
+  // The background upload was stopped, what was left was sent, and Wi-Fi is off.
+  TEST_ASSERT_EQUAL(1, r.uplink.stops);
+  TEST_ASSERT_FALSE(r.uplink.started);
+  TEST_ASSERT_FALSE(r.net.connected);
+  TEST_ASSERT_EQUAL(2, r.net.connects);                    // boot, and going to sleep
+  TEST_ASSERT_EQUAL(0, (int)r.app->storedBlocks());
+  TEST_ASSERT_EQUAL(0, (int)r.app->pendingSamples());
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("sleep"));
+  // Its last upload says so, so the Live page shows "asleep", not "lost".
+  TEST_ASSERT_TRUE(contains(r.net.bodies.back(), "\"in_use\":false,\"moving\":false,\"sleeping\":true}}"));
+
+  // Asleep: no uploads, the load cells checked every 5 seconds, both HX711 boards off in between.
+  int posts = r.net.posts, sends = r.uplink.sends;
+  size_t plans = r.hal.plans.size();
+  r.run(600);
+  TEST_ASSERT_EQUAL(posts, r.net.posts);
+  TEST_ASSERT_EQUAL(sends, r.uplink.sends);
+  TEST_ASSERT_INT_WITHIN(12, 120, (int)(r.hal.plans.size() - plans));
+  TEST_ASSERT_EQUAL(5000, r.hal.plans.back().ms);
+  TEST_ASSERT_EQUAL(0, r.hal.sleptWithLoadPower);
+
+  // The hourly check-in: one upload, still marked asleep, Wi-Fi off again.
+  r.run(3600);
+  TEST_ASSERT_EQUAL(posts + 1, r.net.posts);
+  TEST_ASSERT_EQUAL(3, r.net.connects);
+  TEST_ASSERT_FALSE(r.net.connected);
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("check_in"));
+  TEST_ASSERT_TRUE(contains(r.net.bodies.back(), "\"sleeping\":true}}"));
+  TEST_ASSERT_EQUAL(1, r.uplink.starts);                   // the live uploader stays off while asleep
+
+  // A wheel wakes it: live uploads start again, awake and not asleep.
+  r.walk(40, 35, 12, 0);
+  TEST_ASSERT_TRUE(r.runUntilAwake(10));
+  TEST_ASSERT_EQUAL(2, r.uplink.starts);
+  sends = r.uplink.sends;
+  r.run(20);
+  TEST_ASSERT_INT_WITHIN(4, 17, r.uplink.sends - sends);   // one a second once Wi-Fi has joined again
+  TEST_ASSERT_TRUE(contains(r.net.lastNow, "\"in_use\":true,\"moving\":true,\"sleeping\":false"));
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("wake", "wheel"));
+  // And a load wakes it within the 5-second check, as before.
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  r.walk(30, 0, 0, 0);
+  TEST_ASSERT_TRUE(r.runUntilAwake(6));
+  r.run(8);                                                // Wi-Fi joins again, the event goes out
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("wake", "load"));
+}
+
+void test_live_sleep_with_wifi_down_keeps_the_samples_and_retries_asleep() {
+  Rig r(1);
+  r.boot();
+  r.run(5);
+  r.net.wifi = false;
+  r.walk(40, 35, 12, 0);
+  r.run(60);
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  TEST_ASSERT_EQUAL(1, (int)r.app->storedBlocks());        // sealed to flash before sleeping
+  TEST_ASSERT_EQUAL(0, (int)r.net.samples.size());
+  r.net.wifi = true;
+  r.run(310);                                              // the retry while asleep, 5 minutes later
+  TEST_ASSERT_TRUE(r.app->asleep());
+  TEST_ASSERT_EQUAL(0, (int)r.app->storedBlocks());
+  TEST_ASSERT_INT_WITHIN(2, 70, (int)r.net.samples.size());
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());
+}
+
+void test_live_the_clock_comes_from_the_background_when_boot_had_no_wifi() {
+  Rig r(1);
+  r.net.wifi = false;
+  r.boot();
+  TEST_ASSERT_FALSE(r.app->clock().isSet());
+  r.walk(40, 35, 12, 0);
+  r.run(30);                            // recorded as seconds since boot
+  r.net.wifi = true;
+  r.run(10);
+  TEST_ASSERT_TRUE(r.app->clock().isSet());
+  r.run(5);
+  TEST_ASSERT_INT_WITHIN(3, 45, (int)r.net.samples.size());
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  // Stamped with real UTC, not with seconds since boot.
+  TEST_ASSERT_TRUE(r.net.samples.begin()->first >= "2026-12-28T23:10:00Z");
+}
+
+void test_live_zero_from_the_app_is_run_and_reported() {
+  Rig r(1);
+  r.boot();
+  r.run(10);
+  Command c;
+  c.id = "11111111-2222-4333-8444-555555555555";
+  c.type = "zero";
+  r.net.commands.push_back(c);
+  r.run(10);
+  TEST_ASSERT_EQUAL(0, (int)r.net.commands.size());        // its result arrived
+  TEST_ASSERT_EQUAL(1, (int)r.net.results.size());
+  TEST_ASSERT_EQUAL_STRING("done", r.net.results[0].status.c_str());
+  TEST_ASSERT_EQUAL(1, r.net.countEvents("zero", "\"source\":\"command\""));   // run once, not once an upload
+}
+
+void test_live_interval_300_is_the_plans_behavior() {
+  Rig r(300);
+  r.boot();
+  TEST_ASSERT_FALSE(r.app->live());
+  int postsAfterBoot = r.net.posts;
+  r.walk(40, 35, 12, 0);
+  r.run(299);
+  TEST_ASSERT_EQUAL(postsAfterBoot, r.net.posts);          // nothing before 5 minutes
+  r.run(8);
+  TEST_ASSERT_EQUAL(postsAfterBoot + 1, r.net.posts);      // one upload at 5 minutes
+  TEST_ASSERT_FALSE(r.net.connected);                      // Wi-Fi off in between
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  r.run(3700);
+  // The background uploader is never used.
+  TEST_ASSERT_EQUAL(0, r.uplink.starts);
+  TEST_ASSERT_EQUAL(0, r.uplink.sends);
+  TEST_ASSERT_EQUAL(0, r.uplink.stops);
+  // Connections: boot, the 5-minute upload, going to sleep, one hourly check-in. Each ends with Wi-Fi off.
+  TEST_ASSERT_EQUAL(4, r.net.connects);
+  TEST_ASSERT_EQUAL(4, r.net.disconnects);
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());
+  // What the interval does not change: the upload before sleep and the check-in say the walker is asleep.
+  TEST_ASSERT_TRUE(contains(r.net.bodies.back(), "\"sleeping\":true}}"));
+}
+
+void test_live_other_intervals_under_a_minute_work_the_live_way() {
+  Rig r(5);
+  r.boot();
+  TEST_ASSERT_TRUE(r.app->live());
+  r.run(5);
+  r.walk(40, 35, 12, 0);
+  int sends = r.uplink.sends;
+  r.run(100);
+  TEST_ASSERT_INT_WITHIN(1, 20, r.uplink.sends - sends);   // one every 5 seconds
+  r.stop();
+  TEST_ASSERT_TRUE(r.runUntilAsleep(300));
+  TEST_ASSERT_EQUAL(0, missingSeconds(r.net));
+  TEST_ASSERT_EQUAL(r.hal.delivered[0], r.net.sumLc());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_config_holds_the_plans_numbers);
@@ -1441,5 +1815,19 @@ int main(int, char**) {
   RUN_TEST(test_calibrate_counts_per_pound);
   RUN_TEST(test_calibrate_distance_uses_the_configured_sensors_only);
   RUN_TEST(test_powerbank_run_history);
+  RUN_TEST(test_live_json_now_is_exactly_the_contract);
+  RUN_TEST(test_live_one_upload_a_second_while_awake);
+  RUN_TEST(test_live_now_is_in_every_upload_in_use_or_not);
+  RUN_TEST(test_live_sampling_does_not_wait_for_a_slow_upload);
+  RUN_TEST(test_live_a_failed_upload_loses_nothing_and_the_backlog_drains);
+  RUN_TEST(test_live_a_lost_reply_is_resent_and_changes_nothing);
+  RUN_TEST(test_live_wifi_down_keeps_sampling_and_storing_without_blocking);
+  RUN_TEST(test_live_a_refused_body_does_not_block_the_queue);
+  RUN_TEST(test_live_sleep_rules_are_unchanged_and_the_last_upload_says_asleep);
+  RUN_TEST(test_live_sleep_with_wifi_down_keeps_the_samples_and_retries_asleep);
+  RUN_TEST(test_live_the_clock_comes_from_the_background_when_boot_had_no_wifi);
+  RUN_TEST(test_live_zero_from_the_app_is_run_and_reported);
+  RUN_TEST(test_live_interval_300_is_the_plans_behavior);
+  RUN_TEST(test_live_other_intervals_under_a_minute_work_the_live_way);
   return UNITY_END();
 }

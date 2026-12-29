@@ -20,9 +20,12 @@ WifiNet::WifiNet(const char* ssid, const char* password, const char* url, const 
     : ssid_(ssid), password_(password), url_(url), token_(token) {}
 
 bool WifiNet::connect() {
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid_, password_);
+  // Live mode leaves Wi-Fi joined when it hands over for the upload before sleep: use it as it is.
+  if (WiFi.status() != WL_CONNECTED) {
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(ssid_, password_);
+  }
   uint32_t start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < WIFI_CONNECT_TIMEOUT_MS) delay(100);
   if (WiFi.status() != WL_CONNECTED) return false;
@@ -33,7 +36,9 @@ bool WifiNet::connect() {
 
 // Asks the time servers again at every connection. The certificate check needs a correct date,
 // so this runs before any upload.
-bool WifiNet::utcNow(int64_t* utcMs) {
+bool WifiNet::utcNow(int64_t* utcMs) { return wifiFetchUtc(utcMs); }
+
+bool wifiFetchUtc(int64_t* utcMs) {
   // Remember the clock we have, then clear it so that a fresh answer can be told from the old value.
   struct timeval old;
   gettimeofday(&old, 0);

@@ -1,25 +1,22 @@
-{ "phase": "2-m4", "result": "PASS", "must_fail": [],
+{ "phase": "2-m4b", "result": "PASS", "must_fail": [],
   "should_notes": [
-    "Nothing has run on a board. All four modes only compile (check:m4 builds each with WHEEL_SENSORS=2 and as in config.h). Milestones 5 and 6 stay not done: the results sheet in docs/bench.md has empty result and date cells for every plan check.",
-    "TLS: verification is on (setCACert with a bundled set of roots, no setInsecure anywhere). Which root a hosted Supabase project presents is [assumed] and untested; if it is none of the bundled ones the first upload fails with a negative HTTP status. docs/hosted.md and docs/bench.md say how to check. docs/hosted.md says it was written, not run.",
-    "WHEEL_SENSORS in firmware/include/config.h and walkers.wheel_sensors in the database must be set to the same value by hand. walker:add prints a reminder; nothing enforces it.",
-    "docs/bench.md serial output is written from the code, not captured from a board (docs/firmware.md item 11 says so). Expect small differences on the day.",
-    "Several values are [assumed] and live in config.h: counts per lb 5700, falling-edge counting, steady range, fault thresholds, retry interval, storage limit.",
-    "Wiring (docs/wiring.md and the drawing, rendered and read): left HX711 DT 16 / SCK 17, right HX711 DT 18 / SCK 19, Hall DO 25 (26 only as the dashed second sensor), all boards on 3V3 and GND, VIN unused, WROVER note gives 32 and 33. No wrong wire found.",
-    "Scope: web/ changes are only the wheel-sensor division (aggregate.ts, Trends.tsx, queries.ts) and date-independent test helpers; no test was weakened. The migration adds a column with a select grant only; access rules are unchanged. check:m3 ran last, the local stack is up with the simulated year, and port 5173 was not touched."
+    "Nothing has run on a board. Every-second uploads, the upload task on core 0 and TLS keep-alive are tested only on a laptop with fakes. I could judge the code only by reading: the task shares state with the sampling loop through a mutex and one pending/result slot; samples are touched only by the main loop. Core pinning, stack size, heap use and keep-alive behaviour need Steven's bench run.",
+    "Battery and cost figures are marked calculated, limits are [assumed] and unchecked (no web access). The 0.7 W awake draw is a guess.",
+    "Chosen behaviour to know: a walker that goes quiet while awake shows 'No update for N seconds' with the last reading marked 'Last known reading'. A sleeping walker shows 'Asleep since' with its last reading marked the same way.",
+    "Screens read: live, awake, asleep, stale, gap, never, sim at phone and wide. No overlap or clipping seen; Simulated data label present; Live is first in the nav; Not a medical device footer present.",
+    "Old tests were changed only for the nav (3 to 4 items, Live first); none weakened. No secret, token or Wi-Fi value tracked or in the branch diff (test keys built at run time). sim:live refuses a secret key and a --token option and prints no token. TLS verification unchanged; no setInsecure. Nothing ran against a hosted project. ingest_batch stays service-role only; live_feed runs with the caller's rights and returns null for a walker the caller cannot see."
   ],
   "checks": [
-    { "check": "m1 database and security", "test": "npm run check:m1 (47 tests)", "result": "pass" },
-    { "check": "m2 simulator", "test": "npm run check:m2 (33 tests)", "result": "pass" },
-    { "check": "m3 web app", "test": "npm run check:m3 (45 unit, 4 db, secrets scan, 84 browser tests)", "result": "pass" },
-    { "check": "Unit tests cover in-use detection, zeroing rules, batching, retry, time correction and sleep decisions", "test": "firmware/test/test_logic/test_main.cpp, 54 native tests (npm run test:m4:unit). All six areas and the plan section 6 rules (10 ms window, 5-minute batches, delete after confirm, retry, drop oldest and count, time before sync, 2-minute sleep, 5 s load check over 4 lb, hourly check-in, wake level, no zero on waking, three zeroing rules, 400 ms settle) have tests that assert real behavior. No rule without a test and no hollow test found.", "result": "pass" },
-    { "check": "All build modes compile", "test": "scripts/firmware-build.mjs: bench, calibrate, powerbank_test and production for esp32dev, with WHEEL_SENSORS=2 and as in config.h; exits 1 if any mode is not SUCCESS", "result": "pass" },
-    { "check": "Firmware payload accepted by ingest; a repeat does not double distance; a run command is reported again, not run again", "test": "firmware/contract/contract.test.mjs (3 tests) and native test_commands_an_id_already_run_is_reported_again_not_run_again", "result": "pass" },
-    { "check": "One-sensor distance not halved; two-sensor unchanged", "test": "supabase/tests/08_wheel_sensors.test.mjs (7) and web/tests/unit/wheel-sensors.test.ts", "result": "pass" },
-    { "check": "check:m4 as a whole", "test": "npm run check:m4 (exit 0)", "result": "pass" },
-    { "check": "Secrets", "test": "git ls-files, history grep, npm run firmware:secrets; walker:add tests (hash only, key never printed)", "result": "pass" },
-    { "check": "Milestone 5 power bank test", "test": "Steven's own run", "result": "not done" },
-    { "check": "Milestone 6 bench test", "test": "Steven's own run", "result": "not done" }
+    { "check": "m1 database and security", "test": "npm run check:m1 (55 tests)", "result": "pass" },
+    { "check": "m2 simulator", "test": "npm run check:m2 (40 tests)", "result": "pass" },
+    { "check": "m4 firmware", "test": "npm run check:m4 (69 native tests, 3 contract, 10 secrets, 7 database)", "result": "pass" },
+    { "check": "m3 web app", "test": "npm run check:m3 (94 browser tests, unit, db, secrets scan)", "result": "pass" },
+    { "check": "Live: ingest now, walker_live, live_feed, access", "test": "supabase/tests/09_live.test.mjs (older now cannot replace newer; RLS read, no write; live_feed null for another user; no-now uploads unchanged)", "result": "pass" },
+    { "check": "Live: firmware", "test": "test_live_* in test_main.cpp (slow or failed upload loses nothing and backlog drains; interval 300 as the plan; sleep rules; clock from background)", "result": "pass" },
+    { "check": "Live: simulator", "test": "simulator/tests/06_live.test.mjs (12)", "result": "pass" },
+    { "check": "Live: web", "test": "web/tests/e2e/13-live.spec.ts (numbers equal what was sent; stale marked last known; hidden tab stops reads; 390 to 1440) and web/tests/unit/live.test.ts", "result": "pass" },
+    { "check": "npm run check:live", "test": "exit 0 (8 db, 69 firmware, 3 contract, 12 sim, 57 unit, 10 browser)", "result": "pass" },
+    { "check": "Hardware", "test": "Steven's own run", "result": "not done" }
   ],
   "critic_model": "none run for this phase; judged by the qa-critic role alone",
   "date": "2026-12-29" }

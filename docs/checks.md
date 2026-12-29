@@ -87,7 +87,7 @@ runs every milestone 3 test. About 2 minutes, of which the browser tests are abo
 simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
 
 Order matters: `npm run check:m2` ends by deleting all simulated data and `npm run check:m4` resets the
-database. Run `check:m1`, `check:m2`, `check:m4`, then `check:m3` last (or `npm run sim:year` afterwards).
+database. Run `check:m1`, `check:m2`, `check:m4`, `check:live`, then `check:m3` last (or `npm run sim:year` afterwards).
 
 The browser tests run the built app in Chromium (Playwright), served under `/sensor-walker/` the way
 GitHub Pages would serve it, with the browser's clock set to Tokyo time so that any use of the
@@ -230,14 +230,66 @@ then `check:m3` last.
 
 | Command | What it does |
 | --- | --- |
-| `npm run test:m4:unit` | The 54 firmware logic tests (`pio test -e native -d firmware`) |
-| `npm run test:m4:build` | Compiles the four modes, with 2 and with 1 wheel sensor |
+| `npm run test:m4:unit` | The 68 firmware logic tests: 54 from milestone 4 at upload interval 300, 14 for live uploads (`pio test -e native -d firmware`) |
+| `npm run test:m4:build` | Compiles the four modes, with 2 and with 1 wheel sensor, live and at interval 300 (12 builds) |
 | `npm run test:m4:contract` | The contract test (needs the local stack) |
 | `npm run test:m4:db` | The wheel sensor database and web tests |
 | `npm run test:m4:scripts` | The `walker:add` and secrets check tests |
 | `npm run firmware:secrets` | The secrets check on the tracked files |
 | `npm run walker:add -- …` | Adds a real walker (`docs/hosted.md`) |
 | `npm run web:hosted` | Serves the web app on port 5174 against a hosted project (`docs/hosted.md`). Written, not run |
+
+## Live feed (Steven, 2026-12-29)
+
+```
+npm run check:live
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, then
+runs the live tests of each part: database, firmware (laptop tests, 12 compiles, contract),
+simulator, and, after loading the simulated year and building the web app, the web unit tests and
+the Live page's browser tests at 390 and 1440. About 6 minutes: the browser tests run in real time,
+a second at a time. It leaves the simulated year loaded. Screenshots go to `qa/report/live-*.png`.
+
+No hardware test is among these. The firmware's upload task only compiles (`docs/firmware.md`).
+
+| Asked for | Test |
+| --- | --- |
+| **Firmware.** One upload a second while awake | `firmware/test/test_logic/test_main.cpp`: `test_live_*` (`one_upload_a_second…`) |
+| `now` in every upload, in use or not | same file, `test_live_*` (`now_in_every_upload…`); `firmware/contract/contract.test.mjs` |
+| A slow or failed upload loses nothing and the backlog drains; Wi-Fi down keeps sampling and storing | same file, `test_live_*` (slow, failed, lost reply, offline then back) |
+| Interval 300 behaves exactly as before | The 54 milestone 4 tests, which now build their rig with interval 300; `test_config_*` |
+| Sleep rules unchanged; the last upload before sleep says so | same file, `test_live_*` (sleep, wake, check-in); the contract test's last `now` |
+| All four modes compile with 1 and 2 wheel sensors, live and at 300 | `scripts/firmware-build.mjs` (`npm run test:m4:build`) |
+| **Database.** `now` is validated; with no samples it is valid; it never touches samples, summaries or walks | `supabase/tests/09_live.test.mjs` |
+| Only the newest reading is kept; an older one never replaces it; a repeat is safe | same file |
+| `asleep_since` is set by the first sleeping reading, kept by later ones, cleared by waking | same file |
+| A user reads the live row and `live_feed` only for their walkers; nobody but `ingest` writes | same file; `supabase/tests/01_schema.test.mjs` (Row Level Security on) |
+| Uploads without `now` keep working | same file; every earlier test (`check:m1`, `check:m2`) |
+| **Web.** Sign-in lands on `#/live`; the nav is Live, Trends, Goals, Walker on phone and desktop | `web/tests/e2e/13-live.spec.ts` ("sign-in lands on Live…"); `11-figma-style.spec.ts` (four nav items) |
+| Never heard from | same test: status, dashes, no invented number |
+| Live: weight, left, right, speed, the walk and today equal what was sent | `13-live.spec.ts` ("live: the numbers are what was sent…"), numbers worked by hand in the file |
+| The chart advances every second; a gap is left open | same test (`data-last-t` moves on; two separate runs after 4 silent seconds) |
+| A stale feed is marked stale; old numbers are not shown as current | same test: "No update for N seconds" counting up, "Last known reading" with its time, the word "now" gone |
+| Awake and not in use; asleep since a time (not "no update"); awake again | `13-live.spec.ts` ("awake and not in use, asleep…") |
+| A hidden tab stops asking and catches up when shown | `13-live.spec.ts` ("a hidden tab stops asking…"): requests counted |
+| 390 to 1440 with no sideways scroll, charts and labels inside their cards | same test at seven widths; every state at 390 and 1440 |
+| Wording: no advice or judgment, "Simulated data", the not-a-medical-device line | every state in `13-live.spec.ts` (`plainWording`) |
+| 48 px headline number, cards radius 28, tokens only | `13-live.spec.ts` (computed style); `web/tests/unit/tokens.test.ts` |
+| (extra) the page's rules with no database: states, ages, speed looking back, walk in progress, gaps, scale | `web/tests/unit/live.test.ts` |
+| **Simulator.** `sim:live`: the loop, `now` in every upload, nothing lost on failures | `simulator/tests/06_live.test.mjs` (pure tests) |
+| It feeds the Live page of the saved login | `13-live.spec.ts` ("`npm run sim:live` feeds the Live page…") |
+| Local by default; another project by address and token from a file or the environment; no token argument, no secret key | `06_live.test.mjs` (target rules; the real command against the local stack both ways) |
+| Flagged simulated and removed by `sim:delete` | `06_live.test.mjs` |
+| `walker:add -- --simulated` | `scripts/tests/add-walker.test.mjs` |
+
+| Command | What it does |
+| --- | --- |
+| `npm run sim:live` | The live fake device (`docs/simulator.md`) |
+| `npm run test:live:db` | The live database tests |
+| `npm run test:live:firmware` | Firmware unit tests, compiles and contract test |
+| `npm run test:live:sim` | The `sim:live` and `walker:add` tests. Deletes all simulated data: load the year again afterwards |
+| `npm run test:live:web` | Web unit tests, the secrets check and the Live browser tests (needs the year loaded and the app built) |
 
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 

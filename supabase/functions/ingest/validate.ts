@@ -13,12 +13,18 @@ export const LIMITS = {
 export type Sample = { t: string; l: number; r: number; lc: number; rc: number };
 export type DeviceEvent = { t: string; type: string; data: Record<string, unknown> };
 export type CommandResult = { id: string; status: "done" | "failed"; result: Record<string, unknown> | null };
+// The walker's current reading. Not a sample: the server keeps only the newest one per walker.
+export type Now = {
+  t: string; l: number; r: number; lc: number; rc: number;
+  in_use: boolean; moving: boolean; sleeping: boolean;
+};
 export type Batch = {
   firmware: string;
   sent_at: string;
   samples: Sample[];
   events: DeviceEvent[];
   command_results: CommandResult[];
+  now?: Now; // optional: older firmware does not send it
 };
 
 export type Validation = { ok: true; batch: Batch } | { ok: false; error: string };
@@ -110,8 +116,25 @@ export function validateBatch(body: unknown, nowMs: number): Validation {
     outResults.push({ id: c.id, status: c.status, result: (c.result as Record<string, unknown>) ?? null });
   }
 
-  return {
-    ok: true,
-    batch: { firmware, sent_at: sent_at as string, samples: outSamples, events: outEvents, command_results: outResults },
-  };
+  const batch: Batch = { firmware, sent_at: sent_at as string, samples: outSamples, events: outEvents, command_results: outResults };
+
+  // Optional. Checked as strictly as a sample; unknown keys are dropped.
+  const now = body.now;
+  if (now !== undefined && now !== null) {
+    if (!isObject(now)) return fail("now must be an object");
+    const t = parseTime(now.t);
+    if (t === null) return fail("now.t must be a UTC time");
+    if (t > latest) return fail("now.t is in the future");
+    if (!isPounds(now.l) || !isPounds(now.r)) return fail("now.l and .r must be pounds");
+    if (!isCount(now.lc) || !isCount(now.rc)) return fail("now.lc and .rc must be whole counts, 0 or more");
+    for (const key of ["in_use", "moving", "sleeping"] as const) {
+      if (typeof now[key] !== "boolean") return fail(`now.${key} must be true or false`);
+    }
+    batch.now = {
+      t: now.t as string, l: now.l, r: now.r, lc: now.lc, rc: now.rc,
+      in_use: now.in_use as boolean, moving: now.moving as boolean, sleeping: now.sleeping as boolean,
+    };
+  }
+
+  return { ok: true, batch };
 }

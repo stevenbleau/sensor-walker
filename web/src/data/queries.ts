@@ -2,6 +2,7 @@
 // The local and hosted APIs cap a response at 1000 rows, so list reads go through `all()`.
 
 import type { DailyRow, Goal, MinuteRow, SampleRow, WalkRow, Direction } from "../lib/aggregate";
+import type { LiveFeed } from "../lib/live";
 import type { Range } from "../lib/periods";
 import { dayEndUtc, dayStartUtc } from "../lib/tz";
 import { supabase } from "./supabase";
@@ -161,4 +162,13 @@ export interface HeightChange { t: string; data: { old?: string | null; new?: st
 export async function fetchHeightChanges(walkerId: string, range: Range, timeZone: string): Promise<HeightChange[]> {
   return one(await supabase.from("events").select("t,data").eq("walker_id", walkerId).eq("type", "height_change")
     .gte("t", iso(dayStartUtc(range.start, timeZone))).lt("t", iso(dayEndUtc(range.end, timeZone))).order("t").limit(50));
+}
+
+/**
+ * Everything the Live page shows, in one read: the newest reading, the last seconds of samples,
+ * the latest walk and today's sums, with the database's own clock (public.live_feed).
+ * `after`: only samples newer than this time (the page already holds the earlier ones).
+ */
+export async function fetchLiveFeed(walkerId: string, after: string | null, seconds: number): Promise<LiveFeed | null> {
+  return one(await supabase.rpc("live_feed", { p_walker: walkerId, p_after: after, p_seconds: seconds })) as LiveFeed | null;
 }

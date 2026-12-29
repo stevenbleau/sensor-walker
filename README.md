@@ -14,5 +14,9 @@ It is not a medical device.
 Built so far: milestone 1 (database and ingest, running locally), milestone 2 (simulator),
 milestone 3 (web app on simulated data, local only) and milestone 4 (firmware logic, tested without
 hardware; nothing has run on a real board yet). `npm install`, then `npm run check:m1`,
-`npm run check:m2`, `npm run check:m4` and `npm run check:m3`. Run `check:m3` last: it leaves the
+`npm run check:m2`, `npm run check:m4`, `npm run check:live` and `npm run check:m3`. Run `check:m3` last: it leaves the
 simulated year loaded.
+
+Live feed (2026-12-29): the web app opens on a Live page, and the walker uploads once a second
+while awake. To watch it with no hardware: `npm run web:dev`, sign in, then `npm run sim:live` in
+another terminal (`docs/simulator.md`). What live uploads cost: `docs/firmware.md`.

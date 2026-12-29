@@ -86,7 +86,7 @@ bool decodeBlock(const std::vector<uint8_t>& in, BlockHeader* h, std::vector<Sam
 // ---------------------------------------------------------------- samples
 
 SampleQueue::SampleQueue(const Config& cfg, BlockStore& store)
-    : cfg_(cfg), store_(store), bootId_(0), nextId_(1), ramUtc_(false), dropped_(0), droppedTotal_(0), dropReason_("") {}
+    : cfg_(cfg), store_(store), bootId_(0), nextId_(1), ramUtc_(false), seals_(0), dropped_(0), droppedTotal_(0), dropReason_("") {}
 
 void SampleQueue::begin(uint32_t bootId) {
   bootId_ = bootId;
@@ -153,6 +153,25 @@ void SampleQueue::seal() {
   if (stored) ids_.push_back(id);
   else countDropped(h.count, "full");  // nothing left to make room with
   ram_.clear();
+  seals_++;
+}
+
+bool SampleQueue::copyPending(std::vector<Sample>* out) const {
+  out->clear();
+  if (ram_.empty() || !ramUtc_) return false;   // nothing, or still in seconds since boot
+  *out = ram_;
+  return true;
+}
+
+void SampleQueue::rejectPending(size_t n) {
+  if (n > ram_.size()) n = ram_.size();
+  confirmPending(n);
+  countDropped((uint32_t)n, "rejected");
+}
+
+void SampleQueue::confirmPending(size_t n) {
+  if (n > ram_.size()) n = ram_.size();
+  ram_.erase(ram_.begin(), ram_.begin() + n);
 }
 
 bool SampleQueue::loadOldest(uint32_t* id, std::vector<Sample>* samples) {

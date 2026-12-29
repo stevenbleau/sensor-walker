@@ -35,6 +35,19 @@ export const config = {
   recentAverageDays: 14,
   /** How often the Zero card looks for the walker's answer while a command is waiting. */
   commandPollSeconds: 20,
+  /** Live page: how often it reads the newest reading while the tab is in view. The walker sends one a second. [assumed] */
+  livePollSeconds: 1,
+  /** Live page: a reading older than this is no longer shown as current; it is marked as the last known reading. [assumed] */
+  liveFreshSeconds: 5,
+  /** Live page: the rolling chart covers this many seconds. Steven, 2026-12-29: the last two minutes. */
+  liveWindowSeconds: 120,
+  /** Live page: every this many seconds the whole window is read again, so samples that arrived late and out of order are picked up. [assumed] */
+  liveFullReadSeconds: 15,
+  /** Live page: speed is the distance over this many seconds up to now, divided by the walking seconds in them. [assumed] */
+  liveSpeedWindowSeconds: 5,
+  /** Live page: the smallest top of the chart axes, so a few pounds or a slow step do not fill the chart. [assumed] */
+  liveChartMinLb: 20,
+  liveChartMinMph: 1,
   /**
    * Plan section 5, normal variation: measured in the repeatability test (milestone 7).
    * Null until the owner supplies it; then shown as a note by the weight.

@@ -163,6 +163,7 @@ export function ErrorState({ error, onRetry, offline }: { error: Error; onRetry?
 // ---------------------------------------------------------------- icons (decorative; every use has a text label)
 
 const PATHS: Record<string, ReactNode> = {
+  live: <><path d="M2.5 12h4l2.5-6 4 12 2.5-6h6" /></>,
   trends: <path d="M3 17l5-5 4 3 8-9M15 6h5v5" />,
   goals: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.5" /></>,
   walker: <><path d="M7 4h7a3 3 0 013 3v10M7 4v13M7 10h10" /><circle cx="7" cy="19.5" r="1.8" /><path d="M17 17v4" /></>,

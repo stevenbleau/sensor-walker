@@ -49,9 +49,26 @@ class Net {
   virtual void disconnect() = 0;                       // Wi-Fi off
 };
 
+// Live uploads (Steven, 2026-12-29: one upload a second while awake). The network work runs beside
+// the sampling loop: on the device in its own task on the other core, with Wi-Fi and one TLS
+// connection kept open. Nothing here may block: the one-sample-a-second loop calls these every pass.
+class Uplink {
+ public:
+  virtual ~Uplink() {}
+  virtual void start() = 0;        // from now on keep Wi-Fi joined and the connection open. Returns at once
+  virtual void stop() = 0;         // returns when the background work has stopped; an unfinished upload is abandoned
+  virtual bool online() = 0;       // joined and able to send
+  // A time fix newer than the last one handed out: UTC, and the time since boot it was taken at.
+  virtual bool takeTime(int64_t* utcMs, uint64_t* uptimeMs) = 0;
+  virtual bool send(const std::string& body) = 0;   // false: not taken (busy or not online)
+  // True once for every send(): the HTTP status (0 or less: nothing came back) and the reply.
+  virtual bool takeResult(int* status, std::string* reply) = 0;
+};
+
 class App {
  public:
-  App(const Config& cfg, Hal& hal, Net& net, BlockStore& blocks, KeyValue& kv);
+  // `uplink` is used only when cfg.live(); without one the plan's 5-minute behavior runs.
+  App(const Config& cfg, Hal& hal, Net& net, BlockStore& blocks, KeyValue& kv, Uplink* uplink = 0);
 
   void begin();   // once at boot
   void step();    // call forever
@@ -66,6 +83,8 @@ class App {
   uint32_t droppedSamples() const { return samples_.droppedTotal(); }
   uint32_t failedUploads() const { return failStreak_; }
   uint32_t bootId() const { return bootId_; }
+  bool live() const { return live_; }
+  bool uploadInFlight() const { return flight_.active; }
 
  private:
   bool configured(Side s) const;
@@ -82,7 +101,16 @@ class App {
   void applyZero(const char* source, const int32_t newRaw[2], const std::string& extra);
   CommandResult runCommand(const Command& c);
   void handleCommands(const Reply& reply);
-  bool sync();
+  bool sync(bool sleeping = false);
+  void setClock(int64_t utcMs, uint64_t uptimeMs);
+  void noteReading(uint64_t atMs, const float lb[2], const uint32_t counts[2], bool inUse, bool moving);
+  bool currentReading(bool sleeping, NowReading* out) const;
+  void reportDropped();
+  void startLive();
+  void stopLive();
+  void liveService();
+  void liveSend(uint64_t closeMs);
+  void liveResult(int status, const std::string& reply);
   void syncFailed(const char* reason, int status);
   std::string zeroPair(const int32_t raw[2]) const;
 
@@ -90,6 +118,8 @@ class App {
   Hal& hal_;
   Net& net_;
   KeyValue& kv_;
+  Uplink* uplink_;
+  bool live_;
 
   Scale scale_;
   Clock clock_;
@@ -112,6 +142,32 @@ class App {
   Stamp failFirst_;
   std::string failReason_;
   int failStatus_;
+
+  // The newest reading, sent as "now" in every upload.
+  bool haveReading_;
+  uint64_t readingAtMs_;
+  int16_t readingLb10_[2];
+  uint8_t readingCounts_[2];
+  bool readingInUse_, readingMoving_;
+
+  // The one live upload that is on its way, so the right things are deleted when it is confirmed.
+  enum FlightKind { FLIGHT_NOTHING = 0, FLIGHT_BLOCK = 1, FLIGHT_MEMORY = 2 };
+  struct Flight {
+    bool active;
+    FlightKind kind;
+    uint32_t blockId;
+    size_t samples;
+    uint32_t seals;        // SampleQueue::seals() when the memory was copied
+    size_t events;
+    uint32_t eventsLost;   // EventQueue::lost() at that moment
+    size_t results;
+  };
+  Flight flight_;
+  bool liveSent_;
+  uint64_t lastLiveSendMs_;
+  bool offlineNoted_;
+  uint64_t offlineSinceMs_;
+  int liveRejected_;
 };
 
 }  // namespace wl

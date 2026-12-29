@@ -4,7 +4,9 @@ Everything here is in `simulator/`. It makes **simulated data** for the local st
 built and checked before the hardware exists. It is not a measurement of anything and describes no real
 person. Every walker it makes is flagged `is_simulated`, and one command removes all of it.
 
-Local only. The simulator refuses to run against anything but the local stack (`simulator/lib/stack.mjs`).
+Local only, with one exception. The simulator refuses to run against anything but the local stack
+(`simulator/lib/stack.mjs`). The exception is `sim:live` given an address and a walker token: then it is
+only a device, and can upload to any project's `ingest` as that walker (below).
 
 ## Commands
 
@@ -12,6 +14,7 @@ Local only. The simulator refuses to run against anything but the local stack (`
 | --- | --- | --- |
 | `npm run sim:year` | One year of history for one walker, plus the local login | about 20 s |
 | `npm run sim:device` | Plays the fake device scenario on its own new walker | about 2 s |
+| `npm run sim:live` | A live fake device: one upload a second, in real time, to the saved login's walker, until Ctrl+C | until stopped |
 | `npm run sim:delete` | Deletes every simulated walker with all its rows and the simulated login. Keeps the login's saved password; add `-- --forget-login` to remove that too | 1 s |
 
 The stack must be running (`npm run db:start`). `npm run sim:year -- --seed 123` uses another seed.
@@ -133,12 +136,60 @@ The device keeps a **ledger** of every sample it recorded, every event, and ever
 Not modelled (milestone 4, firmware logic): time before the first clock sync, a full flash dropping
 the oldest samples, load cell and wheel fault flags.
 
+## The live fake device (`npm run sim:live`; 2026-12-29)
+
+So the Live page can be watched before the hardware exists. With the stack running and the year
+loaded (`npm run sim:year`), start `npm run web:dev`, sign in, and in another terminal:
+
+```
+npm run sim:live                    # until Ctrl+C
+npm run sim:live -- --minutes 10    # or for 10 minutes
+```
+
+It uploads to the local `ingest` once a second, in real time, as the simulated walker the saved login
+already sees, and behaves as firmware 0.5.0 does (`0.5.0-sim`): `now` in every upload, samples only
+while in use, one upload in flight, nothing dropped until the server confirms it, a last upload that
+says `sleeping`, then silence until it wakes. The loop, about 6 minutes, then again:
+
+| For | It does | The Live page shows |
+| --- | --- | --- |
+| 90 s | Walks: about 106 lb, a little more on the left, both wheels turning | Live, speed, a walk growing |
+| 20 s | Stops and leans: about 122 lb, wheels still | Live, speed 0.0 |
+| 60 s | Walks again | Live |
+| 130 s | Hands off: under 1 lb. In use for 10 more seconds, then awake and idle | Awake, not in use |
+| 45 s | Asleep after 2 idle minutes; one last upload said so | Asleep since ... |
+| | Weight comes back: it wakes and the loop starts again | Live |
+
+The numbers are in `simulator/config.mjs` (`live`). The readings are a fixed function of the time, so
+a rerun over the same seconds sends the same values and the server counts nothing twice.
+
+It adds real rows to today for that walker, so today's totals on the other pages grow while it
+runs. Everything it sends belongs to a walker flagged simulated and `npm run sim:delete` removes it;
+`npm run sim:year` replaces the year and starts clean. On the local stack it sets a fresh token on
+that walker each time it starts (the database owner may; only the hash is stored), and refuses a
+walker that is not flagged simulated. `-- --walker <id>` picks another simulated walker.
+
+**Against another project.** A device needs only an `ingest` address and its own walker token:
+
+```
+npm run sim:live -- --url https://<ref>.supabase.co --token-file <a file holding only the token>
+WALKER_TOKEN=<token> npm run sim:live -- --url https://<ref>.supabase.co
+```
+
+There is no `--token` option: a token typed as an argument is saved in the shell's history. It never
+takes a secret key, and refuses anything that looks like a Supabase key. Addresses must be `https://`
+unless they are this machine. Add `--wheel-sensors 1` if the walker was added with one. Make the
+walker with `npm run walker:add -- --simulated ...` so the web app labels it "Simulated data"
+(`docs/hosted.md`, which also says what leaving it running costs). This path is tested against the
+local stack by address and token; it has never been run against a hosted project.
+
 ## Labeling and deleting
 
 - `walkers.is_simulated` (migration `20261228000006_simulated.sql`): false by default. Logged-in
   users can read it; nobody can set it through the API, and `ingest` never touches it. The simulator
   sets it when it creates a walker with the database owner's connection.
-- Simulated walkers' labels start with "Simulated", and their uploads carry firmware `0.1.0-sim`.
+- Simulated walkers' labels start with "Simulated", and their uploads carry firmware `0.1.0-sim`
+  (`0.5.0-sim` from `sim:live`).
 - The simulated login is marked `simulated` in its auth `app_metadata`.
 - `npm run sim:delete` calls `public.delete_simulated_walkers()` (every table that holds walker data
   cascades from `walkers`), deletes the simulated login through the auth admin API, and removes the

@@ -68,6 +68,15 @@ class SampleQueue {
   bool pendingFull() const { return ram_.size() >= cfg_.samplesPerBlock; }
   void seal();                                 // memory -> one block in flash
 
+  // Live uploads send the samples in memory without writing them to flash first.
+  // copyPending() gives them when they can be sent (UTC times); confirmPending(n) removes the first
+  // n once the server has them. seals() changes whenever memory was written to flash, so a caller
+  // that copied before a seal knows its copy is no longer the front of the memory.
+  bool copyPending(std::vector<Sample>* out) const;
+  void confirmPending(size_t n);
+  void rejectPending(size_t n);                // the server will never take them: remove and count them
+  uint32_t seals() const { return seals_; }
+
   size_t blockCount() const { return ids_.size(); }
   // The oldest block that has UTC times. False when there is none.
   bool loadOldest(uint32_t* id, std::vector<Sample>* samples);
@@ -96,6 +105,7 @@ class SampleQueue {
   uint32_t nextId_;
   std::vector<Sample> ram_;
   bool ramUtc_;
+  uint32_t seals_;
   uint32_t dropped_, droppedTotal_;
   const char* dropReason_;
 };

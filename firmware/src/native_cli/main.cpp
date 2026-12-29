@@ -40,6 +40,7 @@ int main(int argc, char** argv) {
   FakeNet net(hal);
   FakeBlocks blocks;
   FakeKv kv;
+  FakeUplink uplink(hal, net);   // live uploads (the default interval): the bodies carry "now"
   wl::Calibration cal;
   cal.countsPerLb[0] = cal.countsPerLb[1] = 1000.0f;
   cal.calibrated[0] = cal.calibrated[1] = 1;
@@ -50,7 +51,7 @@ int main(int argc, char** argv) {
     int seconds = atoi(argv[3]);
     cfg.wheelSensors = (uint8_t)atoi(argv[4]);
     if (seconds < 1 || (cfg.wheelSensors != 1 && cfg.wheelSensors != 2)) return 2;
-    wl::App app(cfg, hal, net, blocks, kv);
+    wl::App app(cfg, hal, net, blocks, kv, &uplink);
     app.begin();
     hal.lb[0] = 30; hal.lb[1] = 25; hal.rate[0] = 10; hal.rate[1] = cfg.wheelSensors == 2 ? 10 : 0;
     uint64_t end = hal.now + (uint64_t)seconds * 1000u;
@@ -71,7 +72,7 @@ int main(int argc, char** argv) {
     }
     printf("PARSED %u %u\n", (unsigned)reply.accepted, (unsigned)reply.commands.size());
     net.commands = reply.commands;          // the stand-in server hands them out at the first connection
-    wl::App app(cfg, hal, net, blocks, kv);
+    wl::App app(cfg, hal, net, blocks, kv, &uplink);
     app.begin();
     printUploads(net);
     return net.commands.empty() ? 0 : 1;    // every command got a result
