@@ -3,7 +3,7 @@
 // against the spec's own numbers. It sets its own size, so it runs once (in the "phone" project).
 
 import { expect, test, type Locator } from "@playwright/test";
-import { fullWeeks, open, signIn, withM } from "../support";
+import { dayWithData, fullWeeks, open, signIn, withM } from "../support";
 
 const TEXT = "rgb(43, 43, 43)", MUTED = "rgb(95, 95, 95)", WHITE = "rgb(255, 255, 255)";
 
@@ -230,7 +230,7 @@ test("every text in the app is one of the spec's type styles", async ({ page }) 
     return [...out.entries()];
   });
   const week = fullWeeks(1)[0];
-  for (const route of [`week/${week}`, `week/${week}?m=weight`, `week/${week}?m=speed`, "latest", "day", "month", "year", "custom", "goals", "walker"]) {
+  for (const route of [`week/${week}`, `week/${week}?m=weight`, `week/${week}?m=speed`, "latest", dayWithData(), "month", "year", "custom", "goals", "walker"]) {
     await open(page, route);
     for (const view of route.includes("goals") || route.includes("walker") ? ["page"] : ["Chart", "Table"]) {
       if (view !== "page") await page.getByTestId("display-switch").getByRole("button", { name: view }).click();

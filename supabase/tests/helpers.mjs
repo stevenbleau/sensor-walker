@@ -38,12 +38,13 @@ export function sha256Hex(text) {
 }
 
 /** Creates a walker the way the owner would: a random token, only its hash stored. */
-export async function createWalker(db, { label = "test walker", timeZone = "UTC", distancePerCountMm = 50 } = {}) {
+export async function createWalker(db, { label = "test walker", timeZone = "UTC", distancePerCountMm = 50, wheelSensors } = {}) {
   const token = randomBytes(32).toString("hex");
+  // wheelSensors left out: the column's default (2) applies, as for every walker before milestone 4.
   const { rows } = await db.query(
-    `insert into public.walkers (label, time_zone, token_hash, distance_per_count_mm)
-     values ($1, $2, $3, $4) returning id`,
-    [`${label} ${randomBytes(3).toString("hex")}`, timeZone, sha256Hex(token), distancePerCountMm],
+    `insert into public.walkers (label, time_zone, token_hash, distance_per_count_mm, wheel_sensors)
+     values ($1, $2, $3, $4, coalesce($5, 2)) returning id`,
+    [`${label} ${randomBytes(3).toString("hex")}`, timeZone, sha256Hex(token), distancePerCountMm, wheelSensors ?? null],
   );
   return { id: rows[0].id, token };
 }

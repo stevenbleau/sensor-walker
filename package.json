@@ -21,6 +21,7 @@
     "check:m2": "npm run db:start && npm run db:reset && npm run test:m2",
     "web:env": "node scripts/web-env.mjs",
     "web:dev": "node scripts/web-env.mjs && vite --config web/vite.config.ts",
+    "web:hosted": "vite --config web/vite.config.ts --mode hosted --port 5174",
     "web:build": "tsc -p web/tsconfig.json && vite build --config web/vite.config.ts",
     "web:secrets": "node scripts/check-web-secrets.mjs",
     "test:m3:unit": "vitest run --config web/vitest.config.ts",
@@ -28,6 +29,15 @@
     "test:m3:browser": "playwright test --config web/playwright.config.ts --project phone --project wide",
     "test:m3": "npm run test:m3:unit && npm run test:m3:db && npm run web:secrets && npm run test:m3:browser",
     "check:m3": "npm run db:start && npm run db:reset && npm run sim:year && npm run web:env && npm run web:build && npm run test:m3",
+    "walker:add": "node scripts/add-walker.mjs",
+    "firmware:secrets": "node scripts/check-firmware-secrets.mjs",
+    "test:m4:unit": "pio test -e native -d firmware",
+    "test:m4:build": "node scripts/firmware-build.mjs",
+    "test:m4:contract": "node --test --test-concurrency=1 firmware/contract/",
+    "test:m4:db": "node --test --test-concurrency=1 supabase/tests/08_wheel_sensors.test.mjs && vitest run --config web/vitest.config.ts wheel-sensors",
+    "test:m4:scripts": "node --test --test-concurrency=1 scripts/tests/",
+    "test:m4": "npm run test:m4:unit && npm run test:m4:build && npm run test:m4:contract && npm run test:m4:db && npm run test:m4:scripts && npm run firmware:secrets",
+    "check:m4": "npm run db:start && npm run db:reset && npm run test:m4",
     "shots:m3": "playwright test --config web/playwright.config.ts --project shots-phone --project shots-wide"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ The spec is `sensor-walker-plan.md`, sections 5, 7 and 9. This is a tracking pro
 
 | Table | One row is | Notes |
 | --- | --- | --- |
-| `walkers` | A walker | `label`, `time_zone` (IANA name), `token_hash`, `distance_per_count_mm` (default 50), `height_setting`, `weight_display_factor` (default 1.0), `firmware_version`, `last_seen_at`, `is_simulated` (default false; milestone 2) |
+| `walkers` | A walker | `label`, `time_zone` (IANA name), `token_hash`, `distance_per_count_mm` (default 50), `height_setting`, `weight_display_factor` (default 1.0), `firmware_version`, `last_seen_at`, `is_simulated` (default false; milestone 2), `wheel_sensors` (1 or 2, default 2; milestone 4) |
 | `walker_access` | A user who may see a walker | The owner adds rows by hand |
 | `goals` | A target average in pounds for a date range | `direction` is `at_or_under` or `at_least` and is required. Past goals are kept. Result columns added in milestone 3 (below) |
 | `baselines` | A date range the user picked | At most one per walker has `is_active = true` |
@@ -33,7 +33,7 @@ No table holds a person's name or health details. People appear only as auth use
 | In use | Either leg over 4 lb, or a wheel counted within the last 10 seconds |
 | Weight | Left + right. In sums and peaks each leg below zero counts as zero. The raw signed value stays in `samples` |
 | Average weight | `(weight_sum_left_lb + weight_sum_right_lb) / walking_seconds`, summed over the period first |
-| Distance | `(left counts + right counts) / 2 x distance_per_count_mm` |
+| Distance | `(left counts + right counts) / wheel_sensors x distance_per_count_mm`. `wheel_sensors` is the walker's number of front wheels with a sensor: 1 or 2. With 1, the unused side always sends 0 |
 | Average speed | `distance_mm / walking_seconds` |
 | Walk | Walking seconds joined while fewer than 60 seconds without walking separate them; kept if it has at least 10 walking seconds |
 | Peak weight | The heaviest walking second. Standing and leaning are not counted |
@@ -60,7 +60,12 @@ All in the one row of `public.app_config`:
 To change one: `update public.app_config set walk_gap_seconds = 45;` then rebuild the summaries that
 should use it: `select public.rebuild_summaries('<walker id>', '<from>', '<to>');`. Rebuild only ranges
 whose per-second samples still exist. A rebuild over purged days would replace their summaries with nothing.
-The same applies after changing a walker's `distance_per_count_mm`.
+The same applies after changing a walker's `distance_per_count_mm` or `wheel_sensors`.
+
+`wheel_sensors` (milestone 4, migration `20261228000008_wheel_sensors.sql`) is per walker, not in
+`app_config`. It must match `WHEEL_SENSORS` in `firmware/include/config.h`. The simulated walker and
+every walker made before milestone 4 keep the default of 2, so their distances are unchanged. Signed-in
+users can read the column; the web app's Latest view divides by it too.
 
 ## Ingest contract
 
@@ -113,8 +118,19 @@ Rules:
 ### Tokens
 
 Each walker has its own random token. The database stores only its SHA-256 hash (`walkers.token_hash`),
-and logged-in users cannot read that column. To add a walker, the owner makes a token, keeps it for
-`firmware/include/secrets.h`, and inserts the hash:
+and logged-in users cannot read that column.
+
+To add a real walker, use the script (milestone 4). It makes the token, stores only the hash, links
+the walker to an existing user by email, and prints the token once for `firmware/include/secrets.h`:
+
+```
+npm run walker:add -- --label "Bench walker" --time-zone America/Chicago --wheel-sensors 1 --email <user's email>
+```
+
+It works against the project named in the repository root's git-ignored `.env.local` (`docs/hosted.md`),
+or the local stack when that file does not exist. It never prints a secret key and writes no file.
+
+By hand, the same thing is: make a token, keep it for `firmware/include/secrets.h`, and insert the hash:
 
 ```sql
 insert into public.walkers (label, time_zone, token_hash)

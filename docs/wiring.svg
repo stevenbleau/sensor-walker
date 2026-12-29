@@ -1,0 +1,287 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1060" width="1540" height="1060" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Sensor walker bench wiring</title>
+<desc id="d">A 30-pin ESP32 WROOM-32 board in the middle. On the right, two HX711 boards, each with a load cell: the right back leg HX711 uses GPIO 18 for DT and GPIO 19 for SCK, the left back leg HX711 uses GPIO 16 (RX2) for DT and GPIO 17 (TX2) for SCK. On the left, one Hall sensor board with DO on GPIO 25, and a dashed optional second sensor on GPIO 26. Every board is powered from the 3.3 volt rail and the ground rail, which come from the ESP32 pins 3V3 and GND. A USB power bank powers the ESP32 through its USB socket.</desc>
+<rect x="0" y="0" width="1540" height="1060" rx="0" fill="#ffffff" stroke="none" stroke-width="0" />
+<text x="40" y="44" font-size="26" text-anchor="start" font-weight="bold" fill="#1c1c1c" >Sensor walker: bench wiring</text>
+<text x="40" y="70" font-size="14" text-anchor="start" font-weight="normal" fill="#444" >30-pin ESP32 WROOM-32 board, two HX711 boards with load cells, ONE Hall sensor board, USB power bank. Wire by the names printed on your boards.</text>
+<path d="M 60 150 L 1490 150 L 1490 880 L 900 880" fill="none" stroke="#C62828" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>
+<path d="M 60 190 L 1455 190 L 1455 840 L 900 840" fill="none" stroke="#1c1c1c" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>
+<text x="64" y="138" font-size="14" text-anchor="start" font-weight="bold" fill="#C62828" >3.3 V rail (red)</text>
+<text x="64" y="212" font-size="14" text-anchor="start" font-weight="bold" fill="#1c1c1c" >GND rail (black)</text>
+<text x="1225" y="905" font-size="13" text-anchor="start" font-weight="bold" fill="#C62828" >3.3 V rail</text>
+<text x="1225" y="828" font-size="13" text-anchor="start" font-weight="bold" fill="#1c1c1c" >GND rail</text>
+<rect x="650" y="250" width="220" height="560" rx="10" fill="#263238" stroke="#111" stroke-width="2" />
+<rect x="695" y="268" width="130" height="150" rx="4" fill="#b0bec5" stroke="#546e7a" stroke-width="1.5" />
+<text x="760" y="335" font-size="18" text-anchor="middle" font-weight="bold" fill="#263238" >ESP32</text>
+<text x="760" y="356" font-size="13" text-anchor="middle" font-weight="normal" fill="#263238" >WROOM-32</text>
+<text x="760" y="465" font-size="13" text-anchor="middle" font-weight="normal" fill="#eceff1" >30-pin dev board</text>
+<text x="760" y="485" font-size="12" text-anchor="middle" font-weight="normal" fill="#b0bec5" >(names as printed</text>
+<text x="760" y="501" font-size="12" text-anchor="middle" font-weight="normal" fill="#b0bec5" >beside the pins)</text>
+<rect x="730" y="776" width="60" height="44" rx="3" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5" />
+<text x="760" y="768" font-size="12" text-anchor="middle" font-weight="bold" fill="#eceff1" >USB</text>
+<rect x="645" y="279" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="289" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >EN</text>
+<rect x="645" y="313" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="323" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >VP</text>
+<rect x="645" y="347" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="357" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >VN</text>
+<rect x="645" y="381" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="391" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >D34</text>
+<rect x="645" y="415" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="425" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >D35</text>
+<rect x="645" y="449" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="660" y="443" width="40" height="22" rx="3" fill="#fff59d" stroke="none" stroke-width="0" />
+<text x="664" y="459" font-size="13" text-anchor="start" font-weight="bold" fill="#111" >D32</text>
+<rect x="645" y="483" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="660" y="477" width="40" height="22" rx="3" fill="#fff59d" stroke="none" stroke-width="0" />
+<text x="664" y="493" font-size="13" text-anchor="start" font-weight="bold" fill="#111" >D33</text>
+<rect x="645" y="517" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="660" y="511" width="40" height="22" rx="3" fill="#a5d6a7" stroke="none" stroke-width="0" />
+<text x="664" y="527" font-size="13" text-anchor="start" font-weight="bold" fill="#111" >D25</text>
+<rect x="645" y="551" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="660" y="545" width="40" height="22" rx="3" fill="#c8e6c9" stroke="none" stroke-width="0" />
+<text x="664" y="561" font-size="13" text-anchor="start" font-weight="bold" fill="#111" >D26</text>
+<rect x="645" y="585" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="595" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >D27</text>
+<rect x="645" y="619" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="629" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >D14</text>
+<rect x="645" y="653" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="663" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >D12</text>
+<rect x="645" y="687" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="697" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >D13</text>
+<rect x="645" y="721" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="664" y="731" font-size="13" text-anchor="start" font-weight="normal" fill="#b0bec5" >GND</text>
+<rect x="645" y="755" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="660" y="749" width="40" height="22" rx="3" fill="#ef9a9a" stroke="none" stroke-width="0" />
+<text x="664" y="765" font-size="13" text-anchor="start" font-weight="bold" fill="#111" >VIN</text>
+<rect x="865" y="279" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="289" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D23</text>
+<rect x="865" y="313" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="323" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D22</text>
+<rect x="865" y="347" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="357" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >TX0</text>
+<rect x="865" y="381" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="391" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >RX0</text>
+<rect x="865" y="415" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="425" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D21</text>
+<rect x="865" y="449" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="820" y="443" width="40" height="22" rx="3" fill="#ffcc80" stroke="none" stroke-width="0" />
+<text x="856" y="459" font-size="13" text-anchor="end" font-weight="bold" fill="#111" >D19</text>
+<rect x="865" y="483" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="820" y="477" width="40" height="22" rx="3" fill="#90caf9" stroke="none" stroke-width="0" />
+<text x="856" y="493" font-size="13" text-anchor="end" font-weight="bold" fill="#111" >D18</text>
+<rect x="865" y="517" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="527" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D5</text>
+<rect x="865" y="551" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="820" y="545" width="40" height="22" rx="3" fill="#ffcc80" stroke="none" stroke-width="0" />
+<text x="856" y="561" font-size="13" text-anchor="end" font-weight="bold" fill="#111" >TX2</text>
+<rect x="865" y="585" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="820" y="579" width="40" height="22" rx="3" fill="#90caf9" stroke="none" stroke-width="0" />
+<text x="856" y="595" font-size="13" text-anchor="end" font-weight="bold" fill="#111" >RX2</text>
+<rect x="865" y="619" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="629" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D4</text>
+<rect x="865" y="653" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="663" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D2</text>
+<rect x="865" y="687" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="856" y="697" font-size="13" text-anchor="end" font-weight="normal" fill="#b0bec5" >D15</text>
+<rect x="865" y="721" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="820" y="715" width="40" height="22" rx="3" fill="#e0e0e0" stroke="none" stroke-width="0" />
+<text x="856" y="731" font-size="13" text-anchor="end" font-weight="bold" fill="#111" >GND</text>
+<rect x="865" y="755" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<rect x="820" y="749" width="40" height="22" rx="3" fill="#ef9a9a" stroke="none" stroke-width="0" />
+<text x="856" y="765" font-size="13" text-anchor="end" font-weight="bold" fill="#111" >3V3</text>
+<rect x="1110" y="372" width="170" height="150" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2" />
+<text x="1203.0" y="396" font-size="16" text-anchor="middle" font-weight="bold" fill="#1b5e20" >HX711</text>
+<text x="1203.0" y="415" font-size="13" text-anchor="middle" font-weight="bold" fill="#1b5e20" >RIGHT back leg</text>
+<text x="1203.0" y="431" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#33691e" ></text>
+<rect x="1105" y="387" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="396.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >VCC</text>
+<rect x="1105" y="418" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="427.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >GND</text>
+<rect x="1105" y="449" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="458.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >SCK</text>
+<rect x="1105" y="483" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="492.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >DT</text>
+<rect x="1275" y="431.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="440.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >E+</text>
+<path d="M 1280 436.0 C 1320 436.0, 1315 455.5, 1349 455.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 436.0 C 1320 436.0, 1315 455.5, 1349 455.5" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="1275" y="453.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="462.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >E−</text>
+<path d="M 1280 458.0 C 1320 458.0, 1315 464.5, 1349 464.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 458.0 C 1320 458.0, 1315 464.5, 1349 464.5" fill="none" stroke="#1c1c1c" stroke-width="3"/>
+<rect x="1275" y="475.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="484.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >A−</text>
+<path d="M 1280 480.0 C 1320 480.0, 1315 473.5, 1349 473.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 480.0 C 1320 480.0, 1315 473.5, 1349 473.5" fill="none" stroke="#fafafa" stroke-width="3"/>
+<rect x="1275" y="497.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="506.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >A+</text>
+<path d="M 1280 502.0 C 1320 502.0, 1315 482.5, 1349 482.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 502.0 C 1320 502.0, 1315 482.5, 1349 482.5" fill="none" stroke="#2e7d32" stroke-width="3"/>
+<circle cx="1385" cy="469" r="38" fill="#cfd8dc" stroke="#455a64" stroke-width="2"/>
+<circle cx="1385" cy="469" r="13" fill="#90a4ae" stroke="#455a64" stroke-width="1.5"/>
+<text x="1385" y="421" font-size="13" text-anchor="middle" font-weight="bold" fill="#1c1c1c" >Load cell</text>
+<text x="1385" y="527" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444" >200 kg button</text>
+<rect x="1110" y="540" width="170" height="150" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2" />
+<text x="1203.0" y="564" font-size="16" text-anchor="middle" font-weight="bold" fill="#1b5e20" >HX711</text>
+<text x="1203.0" y="583" font-size="13" text-anchor="middle" font-weight="bold" fill="#1b5e20" >LEFT back leg</text>
+<text x="1203.0" y="599" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#33691e" ></text>
+<rect x="1105" y="619" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="628.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >VCC</text>
+<rect x="1105" y="650" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="659.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >GND</text>
+<rect x="1105" y="551" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="560.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >SCK</text>
+<rect x="1105" y="585" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="1120" y="594.5" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20" >DT</text>
+<rect x="1275" y="599.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="608.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >E+</text>
+<path d="M 1280 604.0 C 1320 604.0, 1315 623.5, 1349 623.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 604.0 C 1320 604.0, 1315 623.5, 1349 623.5" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="1275" y="621.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="630.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >E−</text>
+<path d="M 1280 626.0 C 1320 626.0, 1315 632.5, 1349 632.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 626.0 C 1320 626.0, 1315 632.5, 1349 632.5" fill="none" stroke="#1c1c1c" stroke-width="3"/>
+<rect x="1275" y="643.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="652.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >A−</text>
+<path d="M 1280 648.0 C 1320 648.0, 1315 641.5, 1349 641.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 648.0 C 1320 648.0, 1315 641.5, 1349 641.5" fill="none" stroke="#fafafa" stroke-width="3"/>
+<rect x="1275" y="665.0" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="1270" y="674.5" font-size="12" text-anchor="end" font-weight="bold" fill="#1b5e20" >A+</text>
+<path d="M 1280 670.0 C 1320 670.0, 1315 650.5, 1349 650.5" fill="none" stroke="#555" stroke-width="4.5"/>
+<path d="M 1280 670.0 C 1320 670.0, 1315 650.5, 1349 650.5" fill="none" stroke="#2e7d32" stroke-width="3"/>
+<circle cx="1385" cy="637" r="38" fill="#cfd8dc" stroke="#455a64" stroke-width="2"/>
+<circle cx="1385" cy="637" r="13" fill="#90a4ae" stroke="#455a64" stroke-width="1.5"/>
+<text x="1385" y="589" font-size="13" text-anchor="middle" font-weight="bold" fill="#1c1c1c" >Load cell</text>
+<text x="1385" y="695" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444" >200 kg button</text>
+<path d="M 1110 392 L 1040 392 L 1040 150" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 392 L 1040 392 L 1040 150" fill="none" stroke="#C62828" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1040" cy="150" r="5.5" fill="#C62828" stroke="#fff" stroke-width="1.5"/>
+<path d="M 1110 423 L 1065 423 L 1065 190" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 423 L 1065 423 L 1065 190" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1065" cy="190" r="5.5" fill="#1c1c1c" stroke="#fff" stroke-width="1.5"/>
+<path d="M 1110 454 L 870 454" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 454 L 870 454" fill="none" stroke="#E65100" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1110 488 L 870 488" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 488 L 870 488" fill="none" stroke="#1565C0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1110 556 L 870 556" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 556 L 870 556" fill="none" stroke="#E65100" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1110 590 L 870 590" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 590 L 870 590" fill="none" stroke="#1565C0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1110 624 L 1065 624 L 1065 880" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 624 L 1065 624 L 1065 880" fill="none" stroke="#C62828" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1065" cy="880" r="5.5" fill="#C62828" stroke="#fff" stroke-width="1.5"/>
+<path d="M 1110 655 L 1040 655 L 1040 840" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 1110 655 L 1040 655 L 1040 840" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1040" cy="840" r="5.5" fill="#1c1c1c" stroke="#fff" stroke-width="1.5"/>
+<path d="M 870 760 L 915 760 L 915 880" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 870 760 L 915 760 L 915 880" fill="none" stroke="#C62828" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="915" cy="880" r="5.5" fill="#C62828" stroke="#fff" stroke-width="1.5"/>
+<path d="M 870 726 L 945 726 L 945 840" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 870 726 L 945 726 L 945 840" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="945" cy="840" r="5.5" fill="#1c1c1c" stroke="#fff" stroke-width="1.5"/>
+<rect x="877" y="434" width="135.39999999999998" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="882" y="447" font-size="12" text-anchor="start" font-weight="bold" fill="#E65100" >GPIO 19 (D19) · SCK</text>
+<rect x="877" y="494" width="128.8" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="882" y="507" font-size="12" text-anchor="start" font-weight="bold" fill="#1565C0" >GPIO 18 (D18) · DT</text>
+<rect x="877" y="536" width="135.39999999999998" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="882" y="549" font-size="12" text-anchor="start" font-weight="bold" fill="#E65100" >GPIO 17 (TX2) · SCK</text>
+<rect x="877" y="596" width="128.8" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="882" y="609" font-size="12" text-anchor="start" font-weight="bold" fill="#1565C0" >GPIO 16 (RX2) · DT</text>
+<rect x="1068" y="287" width="29.799999999999997" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="1073" y="300" font-size="12" text-anchor="start" font-weight="bold" fill="#1c1c1c" >GND</text>
+<rect x="994.0" y="249" width="43.0" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="1032" y="262" font-size="12" text-anchor="end" font-weight="bold" fill="#C62828" >3.3 V</text>
+<rect x="1068" y="747" width="43.0" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="1073" y="760" font-size="12" text-anchor="start" font-weight="bold" fill="#C62828" >3.3 V</text>
+<rect x="1007.2" y="747" width="29.799999999999997" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="1032" y="760" font-size="12" text-anchor="end" font-weight="bold" fill="#1c1c1c" >GND</text>
+<rect x="947" y="777" width="29.799999999999997" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="952" y="790" font-size="12" text-anchor="start" font-weight="bold" fill="#1c1c1c" >GND</text>
+<rect x="870.0" y="802" width="43.0" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="908" y="815" font-size="12" text-anchor="end" font-weight="bold" fill="#C62828" >3.3 V</text>
+<rect x="300" y="404" width="190" height="140" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="2" />
+<text x="314" y="430" font-size="14" text-anchor="start" font-weight="bold" fill="#0d47a1" >Hall sensor board</text>
+<text x="314" y="448" font-size="12" text-anchor="start" font-weight="normal" fill="#0d47a1" >49E + LM393</text>
+<text x="314" y="474" font-size="13" text-anchor="start" font-weight="bold" fill="#0d47a1" >LEFT front wheel</text>
+<text x="314" y="492" font-size="11.5" text-anchor="start" font-weight="normal" fill="#0d47a1" >8 magnets on the wheel</text>
+<rect x="485" y="417" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="426.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >AO</text>
+<rect x="485" y="449" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="458.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >VCC</text>
+<rect x="485" y="483" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="492.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >GND</text>
+<rect x="485" y="517" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="526.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >DO</text>
+<path d="M 490 454 L 560 454 L 560 150" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 490 454 L 560 454 L 560 150" fill="none" stroke="#C62828" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="560" cy="150" r="5.5" fill="#C62828" stroke="#fff" stroke-width="1.5"/>
+<path d="M 490 488 L 595 488 L 595 190" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 490 488 L 595 488 L 595 190" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="595" cy="190" r="5.5" fill="#1c1c1c" stroke="#fff" stroke-width="1.5"/>
+<path d="M 490 522 L 650 522" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 490 522 L 650 522" fill="none" stroke="#2E7D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="500" y="426" font-size="11.5" text-anchor="start" font-weight="normal" fill="#757575" >not used</text>
+<rect x="493" y="528" width="128.8" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="498" y="541" font-size="12" text-anchor="start" font-weight="bold" fill="#2E7D32" >GPIO 25 (D25) · DO</text>
+<rect x="514.0" y="249" width="43.0" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="552" y="262" font-size="12" text-anchor="end" font-weight="bold" fill="#C62828" >3.3 V</text>
+<rect x="598" y="287" width="29.799999999999997" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="603" y="300" font-size="12" text-anchor="start" font-weight="bold" fill="#1c1c1c" >GND</text>
+<rect x="300" y="574" width="190" height="140" rx="6" fill="#f5f9fd" stroke="#1565c0" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="314" y="600" font-size="14" text-anchor="start" font-weight="bold" fill="#0d47a1" >Hall sensor board</text>
+<text x="314" y="618" font-size="12" text-anchor="start" font-weight="normal" fill="#0d47a1" >49E + LM393</text>
+<text x="314" y="644" font-size="13" text-anchor="start" font-weight="bold" fill="#0d47a1" >RIGHT front wheel</text>
+<text x="314" y="662" font-size="11.5" text-anchor="start" font-weight="normal" fill="#0d47a1" >optional second sensor</text>
+<rect x="485" y="595" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="604.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >VCC</text>
+<rect x="485" y="629" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="638.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >GND</text>
+<rect x="485" y="663" width="10" height="10" fill="#b8860b" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="672.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >DO</text>
+<rect x="485" y="687" width="10" height="10" fill="#9e9e9e" stroke="#5d4a00" stroke-width="1"/>
+<text x="480" y="696.5" font-size="12" text-anchor="end" font-weight="bold" fill="#0d47a1" >AO</text>
+<path d="M 490 600 L 530 600" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 490 600 L 530 600" fill="none" stroke="#C62828" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
+<text x="538" y="604" font-size="12" text-anchor="start" font-weight="bold" fill="#C62828" >to 3.3 V rail</text>
+<path d="M 490 634 L 530 634" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 490 634 L 530 634" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
+<text x="538" y="638" font-size="12" text-anchor="start" font-weight="bold" fill="#1c1c1c" >to GND rail</text>
+<path d="M 490 668 L 636 668 L 636 556 L 650 556" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M 490 668 L 636 668 L 636 556 L 650 556" fill="none" stroke="#2E7D32" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
+<rect x="493" y="674" width="128.8" height="17" rx="3" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="498" y="687" font-size="12" text-anchor="start" font-weight="bold" fill="#2E7D32" >GPIO 26 (D26) · DO</text>
+<rect x="650" y="900" width="220" height="96" rx="12" fill="#eceff1" stroke="#455a64" stroke-width="2" />
+<text x="760" y="940" font-size="15" text-anchor="middle" font-weight="bold" fill="#1c1c1c" >USB power bank</text>
+<text x="760" y="960" font-size="12" text-anchor="middle" font-weight="normal" fill="#444" >always-on output</text>
+<text x="760" y="977" font-size="12" text-anchor="middle" font-weight="normal" fill="#444" >15,000 to 30,000 mAh</text>
+<path d="M 760 820 L 760 900" fill="none" stroke="#607d8b" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="774" y="862" font-size="12" text-anchor="start" font-weight="normal" fill="#444" >USB cable</text>
+<rect x="40" y="232" width="400" height="118" rx="8" fill="#ffebee" stroke="#C62828" stroke-width="2" />
+<text x="54" y="256" font-size="14" text-anchor="start" font-weight="bold" fill="#C62828" >3.3 V ONLY</text>
+<text x="54" y="278" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >Power all four boards from the ESP32 pin marked 3V3.</text>
+<text x="54" y="296" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >Never from VIN or 5V: 5 V on a signal wire can damage</text>
+<text x="54" y="314" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >the ESP32. VIN (bottom left) stays unconnected.</text>
+<text x="54" y="332" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >Wire with the USB cable unplugged.</text>
+<rect x="40" y="724" width="560" height="100" rx="8" fill="#fffde7" stroke="#f9a825" stroke-width="2" />
+<text x="54" y="748" font-size="14" text-anchor="start" font-weight="bold" fill="#795500" >WROVER board instead of WROOM?</text>
+<text x="54" y="770" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >GPIO 16 and 17 (RX2, TX2) are not usable there. Wire the LEFT back leg HX711 to</text>
+<text x="54" y="788" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >D32 (DT) and D33 (SCK) instead, and set HX_LEFT_DT_PIN 32 and HX_LEFT_SCK_PIN 33</text>
+<text x="54" y="806" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >in firmware/include/config.h.</text>
+<rect x="40" y="842" width="560" height="100" rx="8" fill="#f5f9fd" stroke="#1565c0" stroke-width="2" />
+<text x="54" y="866" font-size="14" text-anchor="start" font-weight="bold" fill="#0d47a1" >Second Hall sensor (not fitted now)</text>
+<text x="54" y="888" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >It would go on the RIGHT front wheel: DO to D26 (GPIO 26), VCC and GND to the rails</text>
+<text x="54" y="906" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >(dashed above). Then set WHEEL_SENSORS 2 in config.h and wheel_sensors = 2 for the</text>
+<text x="54" y="924" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >walker in the database.</text>
+<rect x="900" y="912" width="600" height="118" rx="8" fill="#fafafa" stroke="#455a64" stroke-width="2" />
+<text x="914" y="936" font-size="14" text-anchor="start" font-weight="bold" fill="#263238" >Load cell wires</text>
+<text x="914" y="958" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >Four wires per cell go to E+, E−, A− and A+ on its HX711 (B− and B+ stay empty).</text>
+<text x="914" y="976" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >Wire colors vary between makers: check your cell's data sheet. The colors drawn</text>
+<text x="914" y="994" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >here (red, black, white, green) are only the most common arrangement [assumed].</text>
+<text x="914" y="1012" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222" >If a cell reads backwards, the calibrate mode handles it; no rewiring is needed.</text>
+<text x="40" y="966" font-size="12.5" text-anchor="start" font-weight="normal" fill="#444" >Pin positions differ between ESP32 boards. This drawing uses the common</text>
+<text x="40" y="984" font-size="12.5" text-anchor="start" font-weight="normal" fill="#444" >DOIT DevKit V1 layout [assumed]. Go by the name printed beside each pin,</text>
+<text x="40" y="1002" font-size="12.5" text-anchor="start" font-weight="normal" fill="#444" >not by its position in this picture.</text>
+<text x="40" y="1020" font-size="12.5" text-anchor="start" font-weight="normal" fill="#444" >Colors: orange = HX711 SCK, blue = HX711 DT, green = wheel sensor DO,</text>
+<text x="40" y="1038" font-size="12.5" text-anchor="start" font-weight="normal" fill="#444" >red = 3.3 V, black = GND. Dashed = optional, not fitted now.</text>
+</svg>

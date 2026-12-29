@@ -1,24 +1,25 @@
-{ "phase": "2-m3b", "result": "PASS", "must_fail": [],
+{ "phase": "2-m4", "result": "PASS", "must_fail": [],
   "should_notes": [
-    "Dot matrix: columns are 7 to 13 dots tall, not 8 to 12 (round steps 1/2/2.5/5). The test range was widened from 8-12 to 7-13 to match; disclosed and acceptable. dotStep now has a unit test that no step like 0.08 can come back.",
-    "Goal label shortens or is left off on a phone week chart where it does not fit (placeLineLabel, unit-tested). Acceptable: the legend still names goal and baseline. The label is present on the phone and wide shots I read.",
-    "At 1280 the two distance charts are stacked, not side by side as m3-web f141c60 had them. The headings test accepts either. Acceptable for polish; Steven may want them side by side.",
-    "The running-total chart keeps its own unit beside a list in another unit (the sentence and the table's So-far column also keep one unit each). It is labeled by its axis, so it is acceptable; asking Steven is right.",
-    "Wide Year and Month views leave an empty area to the right of the list card (Year screenshot). The rule asked for no empty top area in a card; it was not extended to this.",
-    "Existing tests were edited to the new rules (switch position, 1024 stat rows, one unit). Reasons are in the diff, none deleted or loosened except the dot range. No database, simulator or firmware change. Wording rules hold.",
-    "Fix to test mapping read: weight lines 12-polish:32 and the unit test placeLineLabel; dot round values 12-polish:153 and aggregate dotStep; one unit 12-polish:214; switch position 12-polish:306; 5 goals 03-goals plus goalCountText; wide card 12-polish:349; headings one line 12-polish:408; future dots 12-polish:153. None hollow. Each asserts computed styles or positions.",
-    "Figma MCP spot check skipped (no gate). I judged the screenshots myself, no outside critic run. Hardware not applicable."],
-  "checks": [
-    { "check": "Milestone 1 still passes", "test": "npm run check:m1 (40/40)", "result": "pass" },
-    { "check": "Milestone 2 still passes", "test": "npm run check:m2 (32/32)", "result": "pass" },
-    { "check": "Milestone 3 still passes with the polish tests", "test": "npm run check:m3 (unit 42, db 4, browser 84 across phone and wide, 0 failed)", "result": "pass" },
-    { "check": "Weight chart goal and baseline lines differ and are labeled; legend matches", "test": "web/tests/e2e/12-polish.spec.ts:32", "result": "pass" },
-    { "check": "Dot is a round number; columns about 8 to 12", "test": "12-polish.spec.ts:153; unit dotStep", "result": "pass" },
-    { "check": "One distance unit per list and chart", "test": "12-polish.spec.ts:214", "result": "pass" },
-    { "check": "Metric switch above the headline on every view and width", "test": "12-polish.spec.ts:306", "result": "pass" },
-    { "check": "Goals page says '5 goals'", "test": "03-goals.spec.ts; goalCountText unit test", "result": "pass" },
-    { "check": "No large empty area at the top of wide cards", "test": "12-polish.spec.ts:349", "result": "pass" },
-    { "check": "Chart headings on one line from 768", "test": "12-polish.spec.ts:408", "result": "pass" },
-    { "check": "No previous-period dots on days that have not happened", "test": "12-polish.spec.ts:153", "result": "pass" }
+    "Nothing has run on a board. All four modes only compile (check:m4 builds each with WHEEL_SENSORS=2 and as in config.h). Milestones 5 and 6 stay not done: the results sheet in docs/bench.md has empty result and date cells for every plan check.",
+    "TLS: verification is on (setCACert with a bundled set of roots, no setInsecure anywhere). Which root a hosted Supabase project presents is [assumed] and untested; if it is none of the bundled ones the first upload fails with a negative HTTP status. docs/hosted.md and docs/bench.md say how to check. docs/hosted.md says it was written, not run.",
+    "WHEEL_SENSORS in firmware/include/config.h and walkers.wheel_sensors in the database must be set to the same value by hand. walker:add prints a reminder; nothing enforces it.",
+    "docs/bench.md serial output is written from the code, not captured from a board (docs/firmware.md item 11 says so). Expect small differences on the day.",
+    "Several values are [assumed] and live in config.h: counts per lb 5700, falling-edge counting, steady range, fault thresholds, retry interval, storage limit.",
+    "Wiring (docs/wiring.md and the drawing, rendered and read): left HX711 DT 16 / SCK 17, right HX711 DT 18 / SCK 19, Hall DO 25 (26 only as the dashed second sensor), all boards on 3V3 and GND, VIN unused, WROVER note gives 32 and 33. No wrong wire found.",
+    "Scope: web/ changes are only the wheel-sensor division (aggregate.ts, Trends.tsx, queries.ts) and date-independent test helpers; no test was weakened. The migration adds a column with a select grant only; access rules are unchanged. check:m3 ran last, the local stack is up with the simulated year, and port 5173 was not touched."
   ],
-  "critic_model": "none run", "date": "2026-12-28" }
+  "checks": [
+    { "check": "m1 database and security", "test": "npm run check:m1 (47 tests)", "result": "pass" },
+    { "check": "m2 simulator", "test": "npm run check:m2 (33 tests)", "result": "pass" },
+    { "check": "m3 web app", "test": "npm run check:m3 (45 unit, 4 db, secrets scan, 84 browser tests)", "result": "pass" },
+    { "check": "Unit tests cover in-use detection, zeroing rules, batching, retry, time correction and sleep decisions", "test": "firmware/test/test_logic/test_main.cpp, 54 native tests (npm run test:m4:unit). All six areas and the plan section 6 rules (10 ms window, 5-minute batches, delete after confirm, retry, drop oldest and count, time before sync, 2-minute sleep, 5 s load check over 4 lb, hourly check-in, wake level, no zero on waking, three zeroing rules, 400 ms settle) have tests that assert real behavior. No rule without a test and no hollow test found.", "result": "pass" },
+    { "check": "All build modes compile", "test": "scripts/firmware-build.mjs: bench, calibrate, powerbank_test and production for esp32dev, with WHEEL_SENSORS=2 and as in config.h; exits 1 if any mode is not SUCCESS", "result": "pass" },
+    { "check": "Firmware payload accepted by ingest; a repeat does not double distance; a run command is reported again, not run again", "test": "firmware/contract/contract.test.mjs (3 tests) and native test_commands_an_id_already_run_is_reported_again_not_run_again", "result": "pass" },
+    { "check": "One-sensor distance not halved; two-sensor unchanged", "test": "supabase/tests/08_wheel_sensors.test.mjs (7) and web/tests/unit/wheel-sensors.test.ts", "result": "pass" },
+    { "check": "check:m4 as a whole", "test": "npm run check:m4 (exit 0)", "result": "pass" },
+    { "check": "Secrets", "test": "git ls-files, history grep, npm run firmware:secrets; walker:add tests (hash only, key never printed)", "result": "pass" },
+    { "check": "Milestone 5 power bank test", "test": "Steven's own run", "result": "not done" },
+    { "check": "Milestone 6 bench test", "test": "Steven's own run", "result": "not done" }
+  ],
+  "critic_model": "none run for this phase; judged by the qa-critic role alone",
+  "date": "2026-12-29" }

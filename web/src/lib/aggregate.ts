@@ -375,7 +375,7 @@ export interface SecondPoint {
 }
 
 /** Per-second points of a walk, with the plan's "moving" rule applied the way the database applies it. */
-export function secondPoints(samples: SampleRow[], movingWindowSeconds: number, distancePerCountMm: number, factor = 1): SecondPoint[] {
+export function secondPoints(samples: SampleRow[], movingWindowSeconds: number, distancePerCountMm: number, factor = 1, wheelSensors = 2): SecondPoint[] {
   const reach = (movingWindowSeconds - 1) * 1000;
   let lastCount = -Infinity;
   return samples.map((s) => {
@@ -385,7 +385,8 @@ export function secondPoints(samples: SampleRow[], movingWindowSeconds: number, 
       tMs,
       weightLb: (Math.max(Number(s.l), 0) + Math.max(Number(s.r), 0)) * factor,
       moving: tMs - lastCount <= reach,
-      distanceMm: ((Number(s.lc) + Number(s.rc)) / 2) * distancePerCountMm,
+      // The same rule as the database: the summed counts divided by the walker's number of wheel sensors.
+      distanceMm: ((Number(s.lc) + Number(s.rc)) / wheelSensors) * distancePerCountMm,
     };
   });
 }

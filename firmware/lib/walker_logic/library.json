@@ -1,0 +1,6 @@
+{
+  "name": "walker_logic",
+  "version": "0.1.0",
+  "description": "Sensor walker firmware logic. Plain C++11, no Arduino includes, so it builds and is unit tested on a laptop.",
+  "build": { "flags": ["-Wall", "-Wextra"] }
+}

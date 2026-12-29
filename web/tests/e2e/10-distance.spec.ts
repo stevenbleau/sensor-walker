@@ -235,6 +235,13 @@ test("the list: each day with the previous period's same day and the difference 
     const before = expected(addDays(d, -7), addDays(d, -7));
     const row = list.locator(`li[data-key="${d}"]`);
     await expect(row.locator(".bucket-value")).toHaveText(inList(now.distanceMm, unit));
+    if (!hasData(before)) {
+      // The same day the week before is a missing day: said as no data, never as zero, and no difference.
+      await expect(row.locator(".bucket-before")).toHaveAttribute("data-value", "");
+      await expect(row.locator(".bucket-before")).toContainText("no data");
+      await expect(row.locator(".bucket-diff")).toHaveText("");
+      continue;
+    }
     near(Number(await row.locator(".bucket-before").getAttribute("data-value")), before.distanceMm, `${d}: the same day the week before`);
     await expect(row.locator(".bucket-before")).toContainText(inList(before.distanceMm, unit));
     const diff = now.distanceMm - before.distanceMm;

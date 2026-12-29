@@ -15,9 +15,9 @@ npm run web:dev       # writes the local settings file, then serves http://local
 Sign in with the local user, `simulated-user@example.test`. Its generated password is in
 `simulator/.local/login.json` (git-ignored, written by `npm run sim:year`). The login is stable:
 while that file exists, a database reset, `npm run sim:year` and `npm run check:m3` all bring the
-user back with the same email and password, so the same sign-in works in every session. Only
-`npm run sim:delete` (which `npm run check:m2` ends with) or deleting the file makes the next load
-generate a new password (`docs/simulator.md`). After a reset the browser has to sign in again once,
+user back with the same email and password, so the same sign-in works in every session. `npm run sim:delete` and `npm run check:m2` keep the saved password too (milestone 4). Only
+`npm run sim:delete -- --forget-login` or deleting the file makes the next load generate a new
+password (`docs/simulator.md`). After a reset the browser has to sign in again once,
 because the old session belonged to the user that was wiped. There is no sign-up page: logins are
 made by the owner.
 

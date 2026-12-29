@@ -12,7 +12,7 @@ Local only. The simulator refuses to run against anything but the local stack (`
 | --- | --- | --- |
 | `npm run sim:year` | One year of history for one walker, plus the local login | about 20 s |
 | `npm run sim:device` | Plays the fake device scenario on its own new walker | about 2 s |
-| `npm run sim:delete` | Deletes every simulated walker with all its rows, the simulated login, and the files below | 1 s |
+| `npm run sim:delete` | Deletes every simulated walker with all its rows and the simulated login. Keeps the login's saved password; add `-- --forget-login` to remove that too | 1 s |
 
 The stack must be running (`npm run db:start`). `npm run sim:year -- --seed 123` uses another seed.
 Running `sim:year` again replaces the previous simulated year.
@@ -22,13 +22,16 @@ Running `sim:year` again replaces the previous simulated year.
 The login is `simulated-user@example.test` with a password that is generated once and written to
 `simulator/.local/login.json`. While that file holds an email and a password, `sim:year` recreates
 the local user with those same values, after a database reset too, so one sign-in works in every
-session (Steven, 2026-12-28). A new password is generated only when the file is missing or holds no
-password: after `npm run sim:delete`, after `npm run check:m2` (which ends by deleting everything
-simulated), or after deleting the file by hand. The password is never hard-coded, never printed,
-never committed, and the user exists on the local stack only. Read it from the file.
-Test: `simulator/tests/05_stable_login.test.mjs`.
+session (Steven, 2026-12-28). `npm run sim:delete` and `npm run check:m2` keep it too (milestone 4):
+the delete removes the login from the database and leaves only the email and password in the file,
+and the tests put back the file they found. A new password is generated only when the file is
+missing or holds no password: after `npm run sim:delete -- --forget-login`, or after deleting the
+file by hand. The password is never hard-coded, never printed, never committed, and the user exists
+on the local stack only. Read it from the file.
+Tests: `simulator/tests/05_stable_login.test.mjs`, `simulator/tests/04_label_delete.test.mjs`.
 
-Files written to `simulator/.local/` (git-ignored, removed by `sim:delete`):
+Files written to `simulator/.local/` (git-ignored; `sim:delete` removes the manifest and the ledger
+and keeps only the email and password in `login.json`):
 
 | File | Contents |
 | --- | --- |
@@ -139,7 +142,8 @@ the oldest samples, load cell and wheel fault flags.
 - The simulated login is marked `simulated` in its auth `app_metadata`.
 - `npm run sim:delete` calls `public.delete_simulated_walkers()` (every table that holds walker data
   cascades from `walkers`), deletes the simulated login through the auth admin API, and removes the
-  files in `simulator/.local/`. Unflagged walkers and other users are not touched.
+  manifest and the ledger in `simulator/.local/`. It keeps the login's email and password in
+  `login.json` (above). Unflagged walkers and other users are not touched.
 
 ## Layout
 
