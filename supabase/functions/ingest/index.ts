@@ -2,7 +2,7 @@
 //
 //   POST /functions/v1/ingest
 //   x-walker-token: <the walker's secret token>
-//   body: {firmware, sent_at, samples, events, command_results}
+//   body: {firmware, sent_at, samples, events, command_results, now?}
 //   200:  {accepted, commands}
 //
 // The token is never stored. Its SHA-256 hash is compared with walkers.token_hash.

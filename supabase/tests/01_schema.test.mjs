@@ -19,8 +19,9 @@ test("every table from plan section 7 exists", async () => {
   );
   const names = rows.map((r) => r.tablename);
   for (const t of PLAN_TABLES) assert.ok(names.includes(t), `missing table ${t}`);
-  // The only extra table is the config row for [assumed] values.
-  assert.deepEqual(names, [...PLAN_TABLES, "app_config"].sort());
+  // The only extra tables: the config row for [assumed] values, and the newest current reading of
+  // each walker (the live feed, 2026-12-29).
+  assert.deepEqual(names, [...PLAN_TABLES, "app_config", "walker_live"].sort());
 });
 
 test("Row Level Security is on for every table in the public schema", async () => {
@@ -29,7 +30,7 @@ test("Row Level Security is on for every table in the public schema", async () =
      from pg_class c join pg_namespace n on n.oid = c.relnamespace
      where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`,
   );
-  assert.equal(rows.length, PLAN_TABLES.length + 1);
+  assert.equal(rows.length, PLAN_TABLES.length + 2);
   for (const r of rows) assert.equal(r.relrowsecurity, true, `RLS is off on ${r.relname}`);
 });
 
