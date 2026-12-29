@@ -276,7 +276,7 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 /* The table's extra columns (the two metrics not chosen, and the peak) appear when the card itself
    is wide enough for them, whatever the window size. */
 .chart-card { container-type: inline-size; }
-@container (min-width: 560px) {
+@container (min-width: 520px) {
   .visuals-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
   .visuals-two .visual-total { display: flex; }
 }

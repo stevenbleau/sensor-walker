@@ -109,9 +109,9 @@ Three pieces, all from the Telo screens (`hf-tr-01-trends`, `hf-tr-05-distance-c
 | --- | --- | --- |
 | Latest | minutes of the walk | Bars, one for each minute (unchanged) |
 | Day | 23 to 25 hours | Total so far; the list shows only the hours with data |
-| Week | 7 days | Dots; from a card 560 px wide (window 768 and up) the total so far beside them |
+| Week | 7 days | Dots; from a card 520 px wide inside (windows of 768 and up) the total so far beside them |
 | Month | 28 to 31 days | Total so far |
-| Year | 12 months | Dots; from a card 560 px wide the total so far beside them |
+| Year | 12 months | Dots; from 768 the total so far beside them |
 | Custom range | up to 12 days or months | As Week |
 | Custom range | 13 or more days or months | Total so far |
 
