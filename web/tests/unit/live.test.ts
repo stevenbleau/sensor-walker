@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { secondPoints, type SampleRow } from "../../src/lib/aggregate";
 import {
-  agoWords, clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, runs, statusLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
-  type LiveRow, type LiveState, type StatusWords,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, sessionInProgress, sessionLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
+  type LiveRow,
 } from "../../src/lib/live";
 
 const T0 = Date.UTC(2026, 11, 29, 15, 0, 0);
@@ -32,37 +32,6 @@ describe("the state of the feed", () => {
   });
 });
 
-describe("the header's status line", () => {
-  const words: StatusWords = { ageSeconds: 0, asleepSince: "5:07 pm", lastReadingAt: "2:50:57 pm", heardBefore: false };
-  const line = (state: LiveState, over: Partial<StatusWords> = {}) => statusLine(state, { ...words, ...over });
-  it("names every state in a few words", () => {
-    expect(line("live").text).toBe("Live");
-    expect(line("awake").text).toBe("Awake, not in use");
-    expect(line("asleep").text).toBe("Asleep since 5:07 pm");
-    expect(line("asleep", { asleepSince: null }).text).toBe("Asleep");
-    expect(line("stale", { ageSeconds: 12.9 }).text).toBe("No update for 12 seconds");
-    expect(line("stale", { ageSeconds: 200 }).text).toBe("No update for 3 minutes");
-    expect(line("never").text).toBe("Not heard from yet");
-    expect(line("never", { heardBefore: true }).text).toBe("No live reading yet");
-    expect(line("unreachable").text).toBe("This page is not getting updates");
-  });
-  it("gives a current reading's age only when it is over a second old", () => {
-    expect([0, 0.9, 1, 1.99].map((ageSeconds) => line("live", { ageSeconds }).detail)).toEqual([null, null, null, null]);
-    expect(line("live", { ageSeconds: 2 }).detail).toBe("updated 2 seconds ago");
-    expect(line("awake", { ageSeconds: 4.7 }).detail).toBe("updated 4 seconds ago");
-    for (const state of ["asleep", "stale", "never", "unreachable"] as const) expect(line(state, { ageSeconds: 30 }).detail, state).toBeNull();
-  });
-  it("tells a screen reader the state, in words that do not change from one second to the next", () => {
-    for (const state of ["live", "awake", "asleep", "stale", "never", "unreachable"] as const) {
-      expect(line(state, { ageSeconds: 7 }).announce, state).toBe(line(state, { ageSeconds: 8 }).announce);
-      expect(line(state, { ageSeconds: 7 }).announce, state).not.toBe("");
-    }
-    expect(line("stale", { ageSeconds: 7 }).announce).toBe("No update since 2:50:57 pm");
-    expect(line("live", { ageSeconds: 3 }).announce).toBe("Live");
-    expect(line("asleep").announce).toBe("Asleep since 5:07 pm");
-  });
-});
-
 describe("words and clocks", () => {
   it("how long ago, in whole units rounded down", () => {
     expect([0.4, 1, 1.9, 42, 119, 120, 200, 7199, 7200].map(agoWords))
@@ -70,6 +39,27 @@ describe("words and clocks", () => {
   });
   it("walking time as a clock", () => {
     expect([0, 5, 65, 3599, 3725].map(clockText)).toEqual(["0:00", "0:05", "1:05", "59:59", "1:02:05"]);
+  });
+});
+
+describe("the session", () => {
+  const open = { started_at: at(-600), ended_at: null, distance_mm: 14_500 };
+  const ended = { ...open, ended_at: at(-60) };
+  it("is always whole feet with a thousands separator, never miles", () => {
+    // 14,500 mm / 304.8 = 47.57 ft. 304,800 mm = 1,000 ft. 3 miles = 15,840 ft.
+    expect([0, 152, 153, 14_500, 304_800, 3 * 5280 * 304.8].map((mm) => feetText(mm, 304.8))).toEqual(["0", "0", "1", "48", "1,000", "15,840"]);
+  });
+  it("is in progress only while the reading is current and the walker has not slept since it started", () => {
+    expect((["live", "awake", "asleep", "stale", "never", "unreachable"] as const).map((state) => sessionInProgress(open, state)))
+      .toEqual([true, true, false, false, false, false]);
+    expect(sessionInProgress(ended, "live")).toBe(false);
+    expect(sessionInProgress(null, "live")).toBe(false);
+  });
+  it("says in one line what it counts, and never calls a session that is over 'this session'", () => {
+    expect(sessionLine(open, true, "5:31 pm", null)).toBe("This session: every walk since the walker woke at 5:31 pm.");
+    expect(sessionLine(open, false, "5:31 pm", null)).toBe("Last session: every walk since the walker woke at 5:31 pm.");
+    expect(sessionLine(ended, false, "5:31 pm", "5:40 pm")).toBe("Last session: every walk from 5:31 pm until the walker slept at 5:40 pm.");
+    expect(sessionLine(null, false, null, null)).toBe("A session is the walker's time awake, with every walk in it.");
   });
 });
 

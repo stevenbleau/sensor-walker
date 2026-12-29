@@ -39,7 +39,7 @@
     "test:m4:scripts": "node --test --test-concurrency=1 scripts/tests/",
     "test:m4": "npm run test:m4:unit && npm run test:m4:build && npm run test:m4:contract && npm run test:m4:db && npm run test:m4:scripts && npm run firmware:secrets",
     "check:m4": "npm run db:start && npm run db:reset && npm run test:m4",
-    "test:live:db": "node --test --test-concurrency=1 supabase/tests/09_live.test.mjs",
+    "test:live:db": "node --test --test-concurrency=1 supabase/tests/09_live.test.mjs supabase/tests/10_live_session.test.mjs",
     "test:live:firmware": "npm run test:m4:unit && npm run test:m4:build && npm run test:m4:contract",
     "test:live:sim": "node --test --test-concurrency=1 simulator/tests/06_live.test.mjs scripts/tests/add-walker.test.mjs",
     "test:live:web": "vitest run --config web/vitest.config.ts && npm run web:secrets && playwright test --config web/playwright.config.ts 13-live --project=phone --project=wide",

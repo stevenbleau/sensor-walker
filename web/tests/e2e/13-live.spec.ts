@@ -1,6 +1,6 @@
 // The Live page (Steven, 2026-12-29), driven through the local `ingest` function exactly as a
-// device uploads: every state named in the page header (there is no status card), three charts
-// (distance, speed, weight), numbers equal to what was sent, the charts advancing, gaps left open,
+// device uploads: every state on the status card, three charts (distance, speed, weight), the
+// session's distance in feet, numbers equal to what was sent, the charts advancing, gaps left open,
 // a stale feed marked stale, a walker never heard from, the tab hidden and shown again, the nav and
 // the landing route, and the live fake device (`npm run sim:live`) feeding the page.
 // Runs at 390 and at 1440. Expected numbers are written out by hand from what the test sent.
@@ -64,8 +64,8 @@ const reading = (ms: number, state: NowState) => state === "walking"
   ? { t: iso(ms), l: L, r: R, lc: LC, rc: RC, in_use: true, moving: true, sleeping: false }
   : { t: iso(ms), l: 0.2, r: 0.1, lc: 0, rc: 0, in_use: false, moving: false, sleeping: state === "sleeping" };
 
-async function upload(token: string, samples: unknown[], now?: unknown) {
-  const res = await postIngest(token, { firmware: "0.5.0-test", sent_at: iso(Date.now()), samples, events: [], command_results: [], ...(now ? { now } : {}) });
+async function upload(token: string, samples: unknown[], now?: unknown, events: unknown[] = []) {
+  const res = await postIngest(token, { firmware: "0.5.0-test", sent_at: iso(Date.now()), samples, events, command_results: [], ...(now ? { now } : {}) });
   expect(res.status, res.text).toBe(200);
 }
 
@@ -97,50 +97,22 @@ async function feed(token: string, seconds: number, state: NowState): Promise<nu
 }
 
 const status = (page: Page) => page.getByTestId("live-status");
-const announced = (page: Page) => page.getByTestId("live-status-announce");
+/** Every number on the page that changes while the walker is live. */
+const LIVE_NUMBERS = [
+  "live-weight", "live-left", "live-right", "live-speed", "live-session-distance", "live-walk-distance", "live-walk-time",
+  "live-distance-now", "live-today-distance", "live-today-walking", "live-today-weight",
+];
+const note = (page: Page) => page.getByTestId("live-status-note");
 
-/**
- * The status is one line in the page header under the "Live" title, not a card; a screen reader is
- * told it by a polite live region in the same place; and the header still holds the walker's label
- * (a phone shows it there) and the "Simulated data" tag, nothing overlapping or cut off.
- */
-async function statusInHeader(page: Page, what: string) {
-  await expect(page.getByTestId("live-status-card"), what).toHaveCount(0);
-  await expect(page.getByTestId("live-status-note"), what).toHaveCount(0);
-  await expect(page.locator("header.page-head").getByTestId("live-status"), what).toBeVisible();
-  await expect(page.locator("header.page-head [role=status]"), what).toHaveCount(1);
-  await expect(announced(page), what).toHaveAttribute("role", "status");
-  await expect(announced(page), what).toHaveAttribute("aria-live", "polite");
-  await expect(page.locator("header.page-head .live-dot"), what).toBeVisible();
-  const problems = await page.evaluate(() => {
-    const out: string[] = [];
-    const box = (sel: string) => document.querySelector(sel)?.getBoundingClientRect() ?? null;
-    const head = box("header.page-head")!;
-    const title = box("header.page-head h1")!;
-    const line = box("header.page-head .live-state")!;
-    const cards = box("[data-testid=live-weight-card]")!;
-    const shown = (r: DOMRect | null): r is DOMRect => !!r && r.width > 0 && r.height > 0;
-    const label = box("[data-testid=walker-label]");
-    const tag = box("[data-testid=simulated-label]");
-    if (line.top < title.bottom - 1) out.push("the status is not under the title");
-    if (line.top - title.bottom > 12) out.push(`the status is ${Math.round(line.top - title.bottom)} px under the title`);
-    if (line.bottom > cards.top) out.push("the status runs into the cards");
-    if (line.height > 26) out.push(`the status takes ${Math.round(line.height)} px: more than one line`);
-    for (const [name, r] of [["status", line], ["walker label", label], ["simulated tag", tag]] as const) {
-      if (!shown(r)) continue;
-      if (r.left < head.left - 1 || r.right > head.right + 1) out.push(`${name} runs outside the header`);
-      if (name !== "status" && r.bottom > line.top + 1) out.push(`${name} overlaps the status line`);
-      if (name !== "status" && r.left < title.right) out.push(`${name} overlaps the title`);
-    }
-    if (shown(label) && label.height > 20) out.push("the walker label wraps");
-    if (shown(tag) && tag.height > 32) out.push("the simulated tag wraps");
-    if (shown(label) && shown(tag) && label.bottom > tag.top + 1 && label.right > tag.left && tag.right > label.left) out.push("the walker label and the simulated tag overlap");
-    return out;
-  });
-  expect(problems, what).toEqual([]);
-  // Under 1024 the walker's label is in the header (from 1024 it is in the sidebar).
-  if (page.viewportSize()!.width < 1024) await expect(page.getByTestId("walker-label"), what).toBeVisible();
-  await expect(page.getByTestId("simulated-label"), what).toBeVisible();
+/** The status is a card, the first on the page, and it is nowhere else: not in the page header. */
+async function statusCardOnce(page: Page, what: string) {
+  await expect(page.getByTestId("live-status-card"), what).toHaveCount(1);
+  await expect(page.locator("[data-testid=live-page] > *").first(), what).toHaveAttribute("data-testid", "live-status-card");
+  await expect(page.getByTestId("live-status-card").locator(".live-dot"), what).toBeVisible();
+  await expect(note(page), what).toBeVisible();
+  await expect(page.getByTestId("live-status"), what).toHaveCount(1);
+  await expect(page.locator("header.page-head [role=status], header.page-head .live-dot, header.page-head .live-state"), what).toHaveCount(0);
+  await expect(page.getByRole("status"), what).toHaveCount(1);
 }
 const num = async (page: Page, id: string) => Number(await page.getByTestId(id).getAttribute("data-value"));
 const attr = async (page: Page, id: string, name: string) => Number(await page.getByTestId(id).getAttribute(name));
@@ -169,11 +141,11 @@ test("sign-in lands on Live; the nav is Live, Trends, Goals, Walker; a walker ne
   await expect(nav.nth(0)).toHaveAttribute("href", "#/live");
 
   // Never heard from: no number is invented.
-  await expect(status(page)).toHaveText("Not heard from yet");
+  await expect(status(page)).toHaveText("Never heard from this walker");
   await expect(status(page)).toHaveAttribute("data-state", "never");
-  await expect(announced(page)).toHaveText("Not heard from yet");
-  await statusInHeader(page, "never");
-  for (const id of ["live-weight", "live-left", "live-right", "live-speed", "live-walk-distance", "live-walk-time"]) {
+  await expect(note(page)).toHaveText("Nothing has been uploaded yet. A reading appears here when the walker is first switched on and reaches Wi-Fi.");
+  await statusCardOnce(page, "never");
+  for (const id of ["live-weight", "live-left", "live-right", "live-speed", "live-session-distance", "live-walk-distance", "live-walk-time"]) {
     await expect(page.getByTestId(id), id).toHaveText("–");
   }
   await expect(page.getByTestId("live-chart-empty")).toBeVisible();
@@ -196,7 +168,7 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   test.setTimeout(120_000);
   const rig = await makeRig();
   await signIn(page, rig);
-  await expect(status(page)).toHaveText("Not heard from yet");
+  await expect(status(page)).toHaveText("Never heard from this walker");
 
   // 20 seconds already walked, sent in one upload (a device catching up), then one upload a second.
   const start = Math.floor(Date.now() / 1000) * 1000;
@@ -207,13 +179,9 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
 
   await expect(status(page)).toHaveText("Live");
   await expect(status(page)).toHaveAttribute("data-state", "live");
-  await expect(announced(page)).toHaveText("Live");
-  await statusInHeader(page, "live");
-  // The age is said only when the reading is over a second old.
-  const age = Number(await status(page).getAttribute("data-age"));
-  const detail = page.getByTestId("live-status-detail");
-  if ((await detail.count()) > 0) await expect(detail).toHaveText(/^updated [2-5] seconds ago$/);
-  else expect(age).toBeLessThanOrEqual(2); // read a moment apart: at most one second on
+  // A fresh reading's age is not counted in seconds: the sentence stays the same from one second to the next.
+  await expect(note(page)).toHaveText("Updated just now. The walker sends a reading every second while it is awake.");
+  await statusCardOnce(page, "live");
   await expect(page.getByTestId("live-last-known")).toHaveCount(0);
   await expect(page.getByTestId("live-weight-card")).toContainText("Weight on the walker now");
 
@@ -300,6 +268,8 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   // The walk and today: every second sent was a walking second of 325 mm.
   await expect.poll(() => num(page, "live-walk-distance")).toBe(sent * MM_PER_SECOND);
   expect(await num(page, "live-walk-time")).toBe(sent);
+  // This walker sent no wake event, so its session runs from its first reading: every second sent.
+  expect(await num(page, "live-session-distance")).toBe(sent * MM_PER_SECOND);
   await expect(page.getByTestId("live-walk-time")).toHaveText(`0:${String(sent).padStart(2, "0")}`);
   await expect(page.getByTestId("live-walk-distance").locator("xpath=..")).toHaveText(`${Math.round((sent * MM_PER_SECOND) / 304.8)}ft`);
   expect(await num(page, "live-today-distance")).toBe(sent * MM_PER_SECOND);
@@ -317,18 +287,85 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   await expect(page.getByTestId("live-stats-note")).toContainText("Last known reading");
   await expect(page.getByTestId("live-weight-card")).not.toContainText(/\bnow\b/);
   await expect(page.getByTestId("live-weight")).toHaveText("105.7");
-  await expect(page.getByTestId("live-status-detail")).toHaveCount(0);
-  await statusInHeader(page, "stale");
-  // A screen reader is told once, with the time of the last reading: its words do not count seconds.
-  const told = await announced(page).innerText();
-  expect(told).toMatch(/^No update since \d{1,2}:\d{2}:\d{2} (am|pm)$/);
-  expect(told.replace("No update since ", "")).toBe((await page.getByTestId("live-last-known").innerText()).replace("Last known reading, ", ""));
+  await expect(note(page)).toContainText("The walker may be out of Wi-Fi range or out of power.");
+  await statusCardOnce(page, "stale");
   // The count keeps going up without a reload.
   await expect.poll(async () => Number((await status(page).innerText()).match(/\d+/)![0])).toBeGreaterThan(first + 1);
-  expect(await announced(page).innerText()).toBe(told);
   await plainWording(page, "stale");
   await noSidewaysScroll(page, "stale");
   await shot(page, "stale");
+});
+
+const sessionStat = (page: Page) => page.getByTestId("live-session-distance").locator("xpath=ancestor::div[contains(@class,'stat')][1]");
+
+test("this session: feet since the walker woke, across two walks and a pause; last known when silent or asleep; from zero after a wake", async ({ page }) => {
+  test.setTimeout(120_000);
+  const rig = await makeRig();
+  await signIn(page, rig);
+  await expect(page.getByTestId("live-session-distance")).toHaveText("–");
+  await expect(sessionStat(page)).toContainText("This session");
+
+  // The walker woke 22 minutes ago and walked 1,000 seconds; a 5 minute pause (longer than the walk
+  // gap, so a new walk follows); then 20 seconds of a second walk up to now. All 325 mm a second.
+  const start = Math.floor(Date.now() / 1000) * 1000;
+  const woke = start - 1_320_000;
+  const walk1 = Array.from({ length: 1000 }, (_, i) => walking(woke + i * 1000));
+  const walk2 = Array.from({ length: 20 }, (_, i) => walking(start - (20 - i) * 1000));
+  await upload(rig.token, [...walk1, ...walk2], undefined, [{ t: iso(woke), type: "wake", data: { source: "wheel" } }]);
+  lastSecond.set(rig.token, start - 1000);
+  let sent = 1020 + await feed(rig.token, 3, "walking");
+
+  // 1,023 x 325 mm = 332,475 mm = 1,090.8 ft: whole feet, a thousands separator, and feet not miles.
+  await expect(status(page)).toHaveText("Live");
+  await expect.poll(() => num(page, "live-session-distance")).toBe(sent * MM_PER_SECOND);
+  await expect(page.getByTestId("live-session-distance")).toHaveText("1,091");
+  await expect(sessionStat(page)).toHaveText("This session1,091ft");
+  // It is not the walk: the walk in progress is the second one, 23 seconds = 7,475 mm = 25 ft.
+  expect(await num(page, "live-walk-distance")).toBe((sent - 1000) * MM_PER_SECOND);
+  await expect(page.getByTestId("live-walk-distance").locator("xpath=..")).toHaveText("25ft");
+  // And it is not the chart's number, which says what it covers.
+  await expect(page.getByTestId("live-distance-now")).toHaveText("25 ft");
+  await expect(page.getByTestId("live-distance-now").locator("xpath=..")).toHaveText("25 ft in the last two minutes");
+  // One line says what a session is, with the time it started.
+  await expect(page.getByTestId("live-session-note")).toHaveText(/^This session: every walk since the walker woke at \d{1,2}:\d{2} (am|pm)\.$/);
+  await expect(page.getByTestId("live-stats-note")).not.toContainText("Last known reading");
+  // It sits with the other numbers: Speed, This session, This walk, Walking time.
+  expect(await page.locator("[data-testid=live-stats] .stat-label").allInnerTexts()).toEqual(["Speed", "This session", "This walk", "Walking time"]);
+  await plainWording(page, "session");
+  await noSidewaysScroll(page, "session");
+
+  // It counts up every second: 3 more seconds = 975 mm = 3 more feet.
+  sent += await feed(rig.token, 3, "walking");
+  await expect.poll(() => num(page, "live-session-distance")).toBe(sent * MM_PER_SECOND);
+  await expect(page.getByTestId("live-session-distance")).toHaveText("1,094");
+  await shot(page, "session");
+
+  // The feed stops (the walker is silent): the number stays, marked as last known, not as current.
+  await expect(status(page)).toHaveAttribute("data-state", "stale", { timeout: 15_000 });
+  await expect(sessionStat(page)).toHaveText("Last session1,094ft");
+  await expect(page.getByTestId("live-stats-note")).toContainText(/Last known reading, \d{1,2}:\d{2}:\d{2} (am|pm)\./);
+  await expect(page.getByTestId("live-session-note")).toHaveText(/^Last session: every walk since the walker woke at /);
+  await expect(page.locator("[data-testid=live-stats]")).not.toContainText("This session");
+
+  // The walker goes to sleep, as a device does: a sleep event and a last reading that says so.
+  const slept = Date.now();
+  await upload(rig.token, [], reading(slept, "sleeping"), [{ t: iso(slept), type: "sleep", data: {} }]);
+  await expect(status(page)).toHaveAttribute("data-state", "asleep");
+  await expect(sessionStat(page)).toHaveText("Last session1,094ft");
+  await expect(page.getByTestId("live-session-note")).toHaveText(/^Last session: every walk from \d{1,2}:\d{2} (am|pm) until the walker slept at \d{1,2}:\d{2} (am|pm)\.$/);
+  await expect(page.getByTestId("live-stats-note")).toContainText("Last known reading");
+  await plainWording(page, "session asleep");
+  await shot(page, "session-asleep");
+
+  // It wakes and walks 3 seconds: a new session from zero. 3 x 325 mm = 975 mm = 3 ft.
+  await new Promise((r) => setTimeout(r, 1100));
+  const wokeAgain = Math.floor(Date.now() / 1000) * 1000;
+  lastSecond.set(rig.token, wokeAgain - 1000);
+  await upload(rig.token, [], undefined, [{ t: iso(wokeAgain), type: "wake", data: { source: "wheel" } }]);
+  const again = await feed(rig.token, 3, "walking");
+  await expect(status(page)).toHaveText("Live");
+  await expect.poll(() => num(page, "live-session-distance")).toBe(again * MM_PER_SECOND);
+  await expect(sessionStat(page)).toHaveText("This session3ft");
 });
 
 test("awake and not in use, asleep since a time, awake again: each is told apart, and `now` alone records nothing", async ({ page }) => {
@@ -339,8 +376,8 @@ test("awake and not in use, asleep since a time, awake again: each is told apart
   await feed(rig.token, 3, "idle");
   await expect(status(page)).toHaveText("Awake, not in use");
   await expect(status(page)).toHaveAttribute("data-state", "awake");
-  await expect(announced(page)).toHaveText("Awake, not in use");
-  await statusInHeader(page, "awake");
+  await expect(note(page)).toHaveText("Updated just now. Nothing is recorded until the walker is in use.");
+  await statusCardOnce(page, "awake");
   await expect(page.getByTestId("live-weight")).toHaveText("0.3"); // 0.2 + 0.1
   await expect(page.getByTestId("live-speed")).toHaveText("–");
   await expect(page.getByTestId("live-walk-distance")).toHaveText("–");
@@ -352,10 +389,10 @@ test("awake and not in use, asleep since a time, awake again: each is told apart
   // The last upload before sleep says so: the page shows "asleep", not a feed that went quiet.
   const sleptAt = Date.now();
   await upload(rig.token, [], reading(sleptAt, "sleeping"));
-  await expect(status(page)).toHaveText(/^Asleep since \d{1,2}:\d{2} (am|pm)$/);
+  await expect(status(page)).toHaveText(/^Asleep since \d{1,2}:\d{2}:\d{2} (am|pm)$/);
   await expect(status(page)).toHaveAttribute("data-state", "asleep");
-  await expect(announced(page)).toHaveText(/^Asleep since \d{1,2}:\d{2} (am|pm)$/);
-  await statusInHeader(page, "asleep");
+  await expect(note(page)).toHaveText("The walker sleeps when it has not been used for a while and wakes when it is used.");
+  await statusCardOnce(page, "asleep");
   await new Promise((r) => setTimeout(r, 7000));
   await expect(status(page)).toHaveAttribute("data-state", "asleep"); // still asleep, not "no update"
   // The hourly check-in while asleep keeps the time it fell asleep.
@@ -418,7 +455,7 @@ test("a hidden tab stops asking; shown again it catches up at once; the layout h
     await page.setViewportSize({ width, height: 900 });
     await feed(rig.token, 1, "walking");
     await noSidewaysScroll(page, `${width} px`);
-    await statusInHeader(page, `${width} px`);
+    await statusCardOnce(page, `${width} px`);
     // The three charts: stacked under 768; distance and speed side by side with weight under them
     // from 768; three across from 1280. Each chart keeps room for its time labels.
     const boxes = await page.locator(".live-visuals svg[role=img]").evaluateAll((els) => els.map((el) => {
@@ -461,20 +498,96 @@ test("a hidden tab stops asking; shown again it catches up at once; the layout h
   }
 });
 
-test("`npm run sim:live` feeds the Live page of the saved simulated login", async ({ page }) => {
-  test.setTimeout(120_000);
+/** Starts `npm run sim:live` for the saved simulated login; `stop` ends it and takes out what it added. */
+function runSimLive(minutes: number) {
   const login = simLogin();
   const started = new Date().toISOString();
-  await signIn(page, login);
-  await expect(page).toHaveURL(/#\/live$/);
-  await expect(page.getByTestId("simulated-label")).toHaveText("Simulated data");
-
-  const child = spawn(process.execPath, ["simulator/run-live.mjs", "--minutes", "0.3"], { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] });
-  let output = "";
-  child.stdout.on("data", (b) => { output += b; });
-  child.stderr.on("data", (b) => { output += b; });
+  const child = spawn(process.execPath, ["simulator/run-live.mjs", "--minutes", String(minutes)], { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] });
+  const out = { text: "" };
+  child.stdout.on("data", (b) => { out.text += b; });
+  child.stderr.on("data", (b) => { out.text += b; });
   const done = new Promise<number | null>((r) => child.on("exit", r));
+  const stop = async () => {
+    child.kill();
+    await done;
+    // Put the simulated year back as it was loaded: take out what this run added.
+    await withDb(async (d) => {
+      await d.query("delete from public.samples where walker_id = $1 and t >= $2::timestamptz - interval '5 seconds'", [login.walker_id, started]);
+      await d.query("delete from public.events where walker_id = $1 and t >= $2::timestamptz - interval '5 seconds'", [login.walker_id, started]);
+      await d.query("delete from public.walker_live where walker_id = $1", [login.walker_id]);
+      await d.query("select public.rebuild_summaries($1, $2::timestamptz - interval '10 minutes', now() + interval '10 minutes')", [login.walker_id, started]);
+    });
+  };
+  return { login, out, done, stop };
+}
+
+// Steven, 2026-12-29: "the live card jitters every second because the number before seconds ago i
+// think dissapears upon every reload". While the walker is live nothing in the status card may
+// change from one second to the next, and no number on the page may blank or change its width.
+test("while live, the status card does not change from one second to the next and no number blanks or changes width", async ({ page }) => {
+  test.setTimeout(120_000);
+  const sim = runSimLive(0.6);
   try {
+    await signIn(page, sim.login);
+    await expect(status(page)).toHaveText("Live", { timeout: 20_000 });
+    await expect.poll(() => num(page, "live-walk-time")).toBeGreaterThanOrEqual(4);
+    await expect(page.getByTestId("live-speed")).not.toHaveText("–");
+
+    // Every 100 ms for 5 seconds: the card's text and box, and every live number's text and box.
+    const samples = await page.evaluate(async (ids) => {
+      const out: { card: string; box: number[]; reads: number; numbers: Record<string, { text: string; width: number; left: number; holder: number }> }[] = [];
+      const box = (el: Element) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10); };
+      for (let i = 0; i < 50; i++) {
+        const card = document.querySelector("[data-testid=live-status-card]") as HTMLElement;
+        const numbers: Record<string, { text: string; width: number; left: number; holder: number }> = {};
+        for (const id of ids) {
+          const el = document.querySelector(`[data-testid=${id}]`) as HTMLElement;
+          const r = el.getBoundingClientRect();
+          numbers[id] = { text: el.innerText, width: r.width, left: r.left, holder: (el.parentElement as HTMLElement).closest("div, dd")!.getBoundingClientRect().width };
+        }
+        out.push({ card: card.innerText, box: box(card), reads: Number((document.querySelector("[data-testid=live-page]") as HTMLElement).dataset.reads), numbers });
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return out;
+    }, LIVE_NUMBERS);
+
+    // The page did read while it was watched: about once a second.
+    expect(samples[samples.length - 1].reads - samples[0].reads).toBeGreaterThanOrEqual(3);
+    // The card: one text and one box for all 5 seconds.
+    expect([...new Set(samples.map((x) => x.card))]).toEqual(["Live\n\nUpdated just now. The walker sends a reading every second while it is awake."]);
+    expect([...new Set(samples.map((x) => x.box.join(" ")))].length, JSON.stringify([...new Set(samples.map((x) => x.box.join(" ")))])).toBe(1);
+    // The numbers: something did change (the walker is walking) and none was ever blank. The place
+    // each number sits in (its stat, its row, its side of the card) never changed width, and the
+    // number's own box did not change width or move by more than a pixel while it kept its count
+    // of characters (99 to 100 is one more figure; tabular figures make every other change the same width).
+    expect(new Set(samples.map((x) => x.numbers["live-weight"].text)).size).toBeGreaterThan(1);
+    expect(new Set(samples.map((x) => x.numbers["live-session-distance"].text)).size).toBeGreaterThan(1);
+    for (const id of LIVE_NUMBERS) {
+      const seen = samples.map((x) => x.numbers[id]);
+      expect(seen.filter((n) => !/\d/.test(n.text)).map((n) => n.text), `${id} was blank`).toEqual([]);
+      const holders = seen.map((n) => n.holder);
+      expect(Math.max(...holders) - Math.min(...holders), `${id}: the box it sits in changed width`).toBeLessThanOrEqual(1);
+      for (let i = 1; i < seen.length; i++) {
+        if (seen[i].text.length !== seen[i - 1].text.length) continue; // 99 to 100: one more figure
+        expect(Math.abs(seen[i].width - seen[i - 1].width), `${id}: "${seen[i - 1].text}" to "${seen[i].text}"`).toBeLessThanOrEqual(1);
+        expect(Math.abs(seen[i].left - seen[i - 1].left), `${id} moved: "${seen[i - 1].text}" to "${seen[i].text}"`).toBeLessThanOrEqual(1);
+      }
+      expect(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).fontVariantNumeric), id).toContain("tabular-nums");
+    }
+    expect(await note(page).evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain("tabular-nums");
+    expect(await status(page).evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain("tabular-nums");
+  } finally {
+    await sim.stop();
+  }
+});
+
+test("`npm run sim:live` feeds the Live page of the saved simulated login", async ({ page }) => {
+  test.setTimeout(120_000);
+  const sim = runSimLive(0.3);
+  try {
+    await signIn(page, sim.login);
+    await expect(page).toHaveURL(/#\/live$/);
+    await expect(page.getByTestId("simulated-label")).toHaveText("Simulated data");
     // The loop starts with a walk: about 106 lb on the walker and counts on both wheels.
     await expect(status(page)).toHaveText("Live", { timeout: 20_000 });
     await expect.poll(() => num(page, "live-weight")).toBeGreaterThan(85);
@@ -483,14 +596,8 @@ test("`npm run sim:live` feeds the Live page of the saved simulated login", asyn
     await expect.poll(() => attr(page, "live-weight-chart", "data-points")).toBeGreaterThanOrEqual(8);
     await expect.poll(() => num(page, "live-walk-time")).toBeGreaterThanOrEqual(8);
     await shot(page, "sim");
-    expect(await done, output).toBe(0);
+    expect(await sim.done, sim.out.text).toBe(0);
   } finally {
-    child.kill();
-    // Put the simulated year back as it was loaded: take out what this run added.
-    await withDb(async (d) => {
-      await d.query("delete from public.samples where walker_id = $1 and t >= $2::timestamptz - interval '5 seconds'", [login.walker_id, started]);
-      await d.query("delete from public.walker_live where walker_id = $1", [login.walker_id]);
-      await d.query("select public.rebuild_summaries($1, $2::timestamptz - interval '10 minutes', now() + interval '10 minutes')", [login.walker_id, started]);
-    });
+    await sim.stop();
   }
 });

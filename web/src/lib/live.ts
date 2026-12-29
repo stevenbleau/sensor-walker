@@ -31,6 +31,13 @@ export interface LiveToday {
   distance_mm: number;
 }
 
+/**
+ * One stretch of the walker being awake (docs/database.md): from its latest wake or boot (or its
+ * first reading after the last sleep) to its sleep. It can hold several walks and the pauses
+ * between them. `ended_at` is null until the walker goes to sleep.
+ */
+export interface LiveSession { started_at: string; ended_at: string | null; distance_mm: number }
+
 /** What public.live_feed returns. */
 export interface LiveFeed {
   server_now: string;
@@ -39,6 +46,7 @@ export interface LiveFeed {
   live: LiveRow | null;
   samples: SampleRow[];
   walk: LiveWalk | null;
+  session: LiveSession | null;
   today: LiveToday;
 }
 
@@ -70,42 +78,28 @@ export function agoWords(seconds: number): string {
   return say(Math.floor(s / 3600), "hour");
 }
 
-export interface StatusWords {
-  /** How long ago the database took the newest reading, in seconds. */
-  ageSeconds: number;
-  /** When the walker said it was going to sleep, as text ("5:07 pm"), or null. */
-  asleepSince: string | null;
-  /** The newest reading's own time, as text ("2:50:57 pm"), or null. */
-  lastReadingAt: string | null;
-  /** The walker has uploaded before, though it has sent no live reading. */
-  heardBefore: boolean;
+/**
+ * The session's distance is always in feet: whole feet with a thousands separator ("1,204"),
+ * never switched to miles, so the number only ever counts up while the walker is awake.
+ */
+export function feetText(mm: number, mmPerFoot: number): string {
+  return Math.round(Math.max(0, mm) / mmPerFoot).toLocaleString("en-US");
 }
 
 /**
- * The header's status line, in three parts.
- * `text`: the state in a few words. `detail`: the reading's age, only for a current reading over a
- * second old. `announce`: what a screen reader is told, which changes when the state changes and
- * never once a second (it carries a clock time where `text` counts seconds).
+ * Whether the session is going on now: the reading is current and the walker has not gone to sleep
+ * since the session started. Otherwise its number is the last session's and is marked as last known.
  */
-export function statusLine(state: LiveState, w: StatusWords): { text: string; detail: string | null; announce: string } {
-  const age = Math.floor(Math.max(0, w.ageSeconds));
-  const detail = age > 1 ? `updated ${agoWords(age)} ago` : null;
-  switch (state) {
-    case "live": return { text: "Live", detail, announce: "Live" };
-    case "awake": return { text: "Awake, not in use", detail, announce: "Awake, not in use" };
-    case "asleep": {
-      const text = w.asleepSince ? `Asleep since ${w.asleepSince}` : "Asleep";
-      return { text, detail: null, announce: text };
-    }
-    case "stale":
-      return { text: `No update for ${agoWords(age)}`, detail: null, announce: w.lastReadingAt ? `No update since ${w.lastReadingAt}` : "No update" };
-    case "never": {
-      const text = w.heardBefore ? "No live reading yet" : "Not heard from yet";
-      return { text, detail: null, announce: text };
-    }
-    case "unreachable":
-      return { text: "This page is not getting updates", detail: null, announce: "This page is not getting updates" };
-  }
+export const sessionInProgress = (session: LiveSession | null, state: LiveState) => !!session && session.ended_at === null && isCurrent(state);
+
+/**
+ * One short line that says what the session number counts, so it is not mistaken for "This walk".
+ * `started` and `ended` are clock times as text.
+ */
+export function sessionLine(session: LiveSession | null, inProgress: boolean, started: string | null, ended: string | null): string {
+  if (!session || !started) return "A session is the walker's time awake, with every walk in it.";
+  if (inProgress) return `This session: every walk since the walker woke at ${started}.`;
+  return ended ? `Last session: every walk from ${started} until the walker slept at ${ended}.` : `Last session: every walk since the walker woke at ${started}.`;
 }
 
 /** Walking time as a running clock: 0:45, 12:05, 1:02:09. */

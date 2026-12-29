@@ -187,42 +187,65 @@ the walker is reading now and changes every second without a reload.
 
 | On the page | Where it comes from |
 | --- | --- |
-| Status line, in the page header under the "Live" title | The newest reading (`walker_live`) and its age on the database's clock |
+| Status card, the first card | The newest reading (`walker_live`) and its age on the database's clock |
 | Weight now, with left and right | The newest reading's `l` and `r`, each no lower than 0, times the display factor |
 | Speed | Distance over the last 5 seconds up to the newest reading, divided by the walking seconds in them. In use and not walking: 0.0. Not in use: a dash |
+| This session (always feet) | `live_feed`'s `session`: the distance since the walker woke, every walk in it (below) |
 | This walk, walking time | The latest row of `walks`, while the walker is in use and that walk had walking within the walk gap (60 s) |
 | Last two minutes: three charts, Distance, Speed, Weight (the order of the metric switch on Trends) | The stored samples of the last 120 seconds. Distance: the distance covered within the window. Speed: its own chart. Weight: total, left and right on one scale from zero |
 | Today so far | Today's minute sums in the walker's time zone: distance, walking seconds, weight sum divided by walking seconds. A link opens Day |
 
 The states, and what each shows:
 
-| State | Status line | Numbers |
+| State | Status card: title, then sentence | Numbers |
 | --- | --- | --- |
-| Reading at most 5 s old, in use | "Live" (followed by "updated 3 seconds ago" only when the reading is over 1 second old) | Current |
-| Reading at most 5 s old, not in use | "Awake, not in use" (with the same age when over 1 second) | Current (a pound or less, no speed, no walk) |
-| The walker said it was going to sleep | "Asleep since 2:14 pm" | Marked "Last known reading" with its time |
-| Reading older than 5 s, no word of sleep | "No update for 42 seconds" (then minutes, hours) | Marked "Last known reading" with its time |
-| No reading ever | "Not heard from yet", or "No live reading yet" when it has uploaded before | Dashes |
-| The page itself cannot reach the database for over 5 s | "This page is not getting updates" | Marked "Last known reading" |
+| Reading at most 5 s old, in use | "Live". "Updated just now. The walker sends a reading every second while it is awake." | Current |
+| Reading at most 5 s old, not in use | "Awake, not in use". "Updated just now. Nothing is recorded until the walker is in use." | Current (a pound or less, no speed, no walk) |
+| The walker said it was going to sleep | "Asleep since 2:14:05 pm". "The walker sleeps when it has not been used for a while and wakes when it is used." | Marked "Last known reading" with its time |
+| Reading older than 5 s, no word of sleep | "No update for 42 seconds" (then minutes, hours). "The walker may be out of Wi-Fi range or out of power. …" | Marked "Last known reading" with its time |
+| No reading ever | "Never heard from this walker", or "No live reading yet" with the last check-in when it has uploaded before | Dashes |
+| The page itself cannot reach the database for over 5 s | "This page is not getting updates". "It has not reached the database for 12 seconds. It tries again every second." | Marked "Last known reading" |
 
-**The status line (Steven, 2026-12-29: "get rid of the live card").** There is no status card. The
-status is one line in the page header, directly under the "Live" title: a dot (teal while the reading
-is current, an open grey ring when it is not) and the words in the table above, without the
-explanatory sentences the card had. It sits on a row of its own, so on a phone the walker's label and
-the "Simulated data" tag keep their place to the right of the title. The header has a slot for it
-(`#page-head-status` in `web/src/App.tsx`, empty and absent on the other pages) and the Live page
-fills it. The wording is `statusLine` in `web/src/lib/live.ts`.
+**The status card (Steven, 2026-12-29: "actually keep the live card").** The status is the first
+card on the page: a dot (teal while the reading is current, an open grey ring when it is not), the
+title and one sentence, as in the table. It is shown once; the page header carries no status. (For a
+few hours on 2026-12-29 the status was a line in the header instead; that was taken out again.)
 
-For screen readers the line people see is hidden, because it counts seconds. Beside it is a polite
-live region (`role="status"`) that says the state and changes only when the state changes: "Live",
-"Awake, not in use", "Asleep since 2:14 pm", "No update since 2:50:57 pm" (the time of the last
-reading, where the visible line counts), "Not heard from yet". So a state is announced once, not once
-a second.
+**Nothing in the card moves from one second to the next (Steven: "the live card jitters every
+second").** The cause, seen in a browser with `npm run sim:live` running: the sentence used to count
+the reading's age ("Updated 0 seconds ago"). The page moves its clock on at the start of each read,
+before the answer is back, so for about 50 ms in most seconds the reading on screen was one second
+old and the sentence became "Updated 1 second ago", then went back. "second" and "seconds" differ
+in length, so everything after the number moved each time. Now:
+
+- While a reading is fresh (at most `liveFreshSeconds`, 5) its age is not counted: "Updated just now."
+  Seconds are counted only once it is past the limit, where the count is the message ("No update for
+  12 seconds").
+- Every element on the Live page uses figures of one width (`font-variant-numeric: tabular-nums`, set
+  on each element because the `font` shorthand resets it), so a number that changes keeps its width.
+- A number stays on screen while a read is on its way: the page replaces what it holds only when an
+  answer arrives, and never clears it in between.
 
 An old number is never shown as current: the weight card's heading drops the word "now" and both the
-weight card and the stats row carry "Last known reading" and the time. This did not change when the
-card went. The charts' time axis always ends at now, so old readings slide off it; after two minutes
+weight card and the stats row carry "Last known reading" and the time. The charts' time axis always ends at now, so old readings slide off it; after two minutes
 the card says nothing was recorded.
+
+**This session (Steven, 2026-12-29: "also have it show distance in feet of the current session").**
+A session is one stretch of the walker being awake. It starts when the walker last woke or was
+switched on (its `wake` or `boot` event; with no such event, its first reading after its last `sleep`
+event) and ends when it goes to sleep. It can hold several walks and the pauses between them, so it
+is not "This walk", which stays beside it. The database works it out from the stored samples with
+the usual distance rule (`live_feed`, `docs/database.md`); the page only formats it.
+
+- It is always whole feet with a thousands separator ("1,094 ft") and never becomes miles
+  (`feetText` in `web/src/lib/live.ts`).
+- The stats are Speed, This session, This walk, Walking time: two by two on a phone, one row when wide.
+- Under them one line says what it counts: "This session: every walk since the walker woke at 5:22 pm."
+- While the walker is asleep, silent, or the page is cut off, the label is "Last session", the number
+  is the last session's, and the line starts "Last known reading, …" like the other numbers. Asleep:
+  "Last session: every walk from 5:22 pm until the walker slept at 5:44 pm."
+- The Distance chart's own number now says what it covers, "28 ft in the last two minutes", so the
+  two are not mixed up.
 
 **The three charts (Steven, 2026-12-29: "show the three main graphs in realtime").** One card, "Last
 two minutes", holds Distance, Speed and Weight in that order, each with the same axis from two
@@ -233,7 +256,7 @@ minutes ago to now, redrawn every second.
   is in use and not rolling. A second's distance is the one used everywhere else (`secondPoints` in
   `web/src/lib/aggregate.ts`: the two wheels' counts added, divided by the walker's `wheel_sensors`,
   times its distance per count); the sum is `windowDistanceMm` in `web/src/lib/live.ts`. The number
-  at "now" is written at the top right of the chart ("107 ft"), so it can be read without touching.
+  at "now" is written at the top right of the chart ("107 ft in the last two minutes"), so it can be read without touching.
   As the window moves on, walking that is now more than two minutes old leaves the sum, so the whole
   line steps down by that much: the chart always says "in these two minutes". It is in feet; the
   unit comes from the app's usual rule (miles from 1,000 ft), which two minutes of walking does not

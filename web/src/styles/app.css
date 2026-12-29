@@ -111,11 +111,7 @@ input[type=date]:focus, input[type=date]:focus-within { outline: 2px solid var(-
 /* The view switch, the date row and the metric switch follow each other 8 apart; 16 after the last. */
 .stack > :is(.pills, .datenav, .rangefields):has(+ :is(.pills, .datenav, .rangefields)) { margin-bottom: 0; }
 
-.page-head { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(var(--size-round), auto); align-items: center; gap: var(--space-1) var(--space-3); padding: 0 var(--space-2); }
-.page-head-side { justify-self: end; }
-/* The Live page's status line: a row of its own under the title. Empty, and so absent, on the other pages. */
-.page-head-status { grid-column: 1 / -1; min-width: 0; }
-.page-head-status:empty { display: none; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--size-round); padding: 0 var(--space-2); }
 .page-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); min-width: 0; }
 .page-kicker { font: var(--type-overline); letter-spacing: var(--track-overline); text-transform: uppercase; color: var(--color-text-muted); text-align: right; }
 .page-title { font: var(--type-title-page); letter-spacing: var(--track-title-page); }
@@ -540,21 +536,17 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 }
 
 /* ---------------------------------------------------------------- the Live page
-   The status line, in the page header under the title: a 10 px dot (accent while a reading is
-   current, an open neutral ring when not), the state in Label/Base and the reading's age in
-   Body/Base. The weight is the screen's one Metric/LG, with left and right beside each other in
-   Metric/MD. Three stats in one row at every width. Three charts share the card: distance, speed,
-   weight. Stacked under 768; from 768 distance and speed side by side with weight across under
-   them; from 1280 three across. */
-.live-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font: var(--type-label-base); }
-.live-state-detail { font: var(--type-body-base); color: var(--color-text-muted); }
+   The status card is first: a 10 px dot (accent while a reading is current, an open neutral ring
+   when not) and Label/LG, then one sentence. The weight is the screen's one Metric/LG, with left and
+   right beside each other in Metric/MD. Four stats, laid out like the four on Trends. Three charts share
+   the card: distance, speed, weight. Stacked under 768; from 768 distance and speed side by side
+   with weight across under them; from 1280 three across. */
+.live-status { gap: var(--space-1); }
+.live-state { display: flex; align-items: center; gap: var(--space-2); font: var(--type-label-lg); }
 .live-dot { width: 10px; height: 10px; border-radius: var(--radius-full); flex-shrink: 0; }
 .live-dot-on { background: var(--color-accent); }
 .live-dot-off { border: 1.5px solid var(--color-text-muted); }
 .live-sides { margin-top: var(--space-3); }
-.live-reading > .live-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.live-reading > .live-stats .stat:nth-child(n) { border-top: 0; border-left: var(--size-rule) solid var(--color-divider); }
-.live-reading > .live-stats .stat:first-child { border-left: 0; }
 .live-stats .stats-note { text-align: center; }
 .live-line-left { stroke: var(--color-text); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 circle.live-lone { fill: currentColor; stroke-dasharray: none; }
@@ -568,6 +560,10 @@ circle.chart-compare.live-lone { fill: var(--color-neutral-400); }
 .live-today-list > div { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
 .live-today-list dt { font: var(--type-body-small); color: var(--color-text-muted); }
 .live-today-list dd { margin: 0; font: var(--type-label-base); font-variant-numeric: tabular-nums; }
+/* Every number on the page changes once a second: figures of one width, so nothing beside them
+   moves. Set on each element, after the rules above, because the `font` shorthand resets it. */
+.live, .live * { font-variant-numeric: tabular-nums; }
+.live-chart .readout { font-variant-numeric: tabular-nums; }
 
 @media (min-width: 768px) {
   .live-visuals { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -275,8 +275,10 @@ No hardware test is among these. The firmware's upload task only compiles (`docs
 | Three charts in the order Distance, Speed, Weight | `13-live.spec.ts` ("live: the numbers are what was sent…") |
 | The distance line ends at the distance sent through `ingest` in the window, and the number is written beside the chart | same test: seconds sent x 325 mm, worked by hand; `web/tests/unit/live.test.ts` ("distance covered within the window") |
 | A gap in readings is a gap in the distance line; it picks up at the same level | same test (two pieces, open seconds between them); `live.test.ts` |
-| No status card; the status is one line in the header for live, awake, asleep, stale and never, with a polite live region that does not change every second | `13-live.spec.ts` (`statusInHeader` in every state; the stale announcement stays the same while the visible count goes up); `live.test.ts` ("the header's status line") |
-| The header fits the walker label and "Simulated data" on a phone | `13-live.spec.ts` (`statusInHeader`, every state and 390 to 1440) |
+| The status card is back: first card, dot, title and sentence in every state, and no status in the header | `13-live.spec.ts` (`statusCardOnce` in never, live, stale, awake, asleep and at seven widths; each state's sentence) |
+| While live nothing in the status card changes from one second to the next; no number blanks or changes width | `13-live.spec.ts` ("while live, the status card does not change…"): with `sim:live` running, the card's text and box and every live number sampled every 100 ms for 5 s |
+| This session: feet sent through `ingest` since the wake, across two walks and a pause; resets after a sleep and a wake; a user without access gets nothing | `supabase/tests/10_live_session.test.mjs` (also in `check:m1`) |
+| This session on the page: whole feet with a thousands separator, beside This walk, told apart from the chart's number; "Last session" and "Last known reading" when silent or asleep; from zero after a wake | `13-live.spec.ts` ("this session: feet since the walker woke…"); `web/tests/unit/live.test.ts` ("the session") |
 | Charts stacked under 768, two and one from 768, three across from 1280; no sideways scroll | `13-live.spec.ts` ("a hidden tab stops asking…": the widths loop) |
 | A hidden tab stops asking and catches up when shown | `13-live.spec.ts` ("a hidden tab stops asking…"): requests counted |
 | 390 to 1440 with no sideways scroll, charts and labels inside their cards | same test at seven widths; every state at 390 and 1440 |

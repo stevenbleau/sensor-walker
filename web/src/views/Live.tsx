@@ -1,14 +1,13 @@
 // The Live page (Steven, 2026-12-29): what the walker is reading right now, a second at a time.
 // The page asks the database once a second while the tab is in view (docs/web.md says why this and
 // not a push channel), stops when the tab is hidden and reads everything again when it comes back.
-// The status line sits in the page header, under the title. Three charts cover the last two minutes:
-// distance, speed, weight (the order of the metric switch on Trends).
+// The status card is first. "This session" is the distance since the walker woke, always in feet. Three charts cover the last two minutes: distance, speed, weight (the
+// order of the metric switch on Trends).
 // Ages come from the database's clock, never this device's. A reading is shown as current only
 // while it is a few seconds old; after that every number is marked as the last known reading.
 // Nothing here says what a number means: no advice, no judgment.
 
-import { useEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { Legend } from "../components/Chart";
 import { LiveChart, type LiveSeries } from "../components/LiveChart";
 import { Card, ErrorState, Kicker, Loading, Metric, Stat } from "../components/ui";
@@ -18,7 +17,7 @@ import { fetchLiveFeed } from "../data/queries";
 import { secondPoints, type SampleRow } from "../lib/aggregate";
 import { DASH, distanceIn, distanceTextIn, distanceUnitFor, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
 import {
-  clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, statusLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, sessionInProgress, sessionLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
   type LiveFeed, type LiveState,
 } from "../lib/live";
 
@@ -101,13 +100,6 @@ function timeWithSeconds(ms: number, timeZone: string): string {
   return fmtTime(ms, timeZone).replace(/ (am|pm)$/, `:${seconds} $1`);
 }
 
-/** Puts the status line in the page header, under the "Live" title (the slot is in App.tsx). */
-function HeaderStatus({ children }: { children: ReactNode }) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => setSlot(document.getElementById("page-head-status")), []);
-  return slot ? createPortal(children, slot) : null;
-}
-
 export function LivePage() {
   const { walker, today, factor, estimated, online, appConfig } = useApp();
   const { held, error, missing, nowAt } = useLiveFeed(walker.id);
@@ -145,6 +137,12 @@ export function LivePage() {
   const walk = walkInProgress(feed.walk, live, feed.walk_gap_seconds);
   const walkDistance = fmtDistance(walk ? walk.distance_mm : null);
 
+  // ---- the session: the walker's time awake, every walk in it. Always in feet.
+  const session = feed.session ?? null;
+  const sessionNow = sessionInProgress(session, state);
+  const clock = (iso: string) => fmtWhen(Date.parse(iso), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday");
+  const sessionNote = sessionLine(session, sessionNow, session ? clock(session.started_at) : null, session?.ended_at ? clock(session.ended_at) : null);
+
   // ---- the last two minutes
   const fromMs = serverNowMs - config.liveWindowSeconds * 1000;
   const weightSeries: LiveSeries[] = [
@@ -170,27 +168,35 @@ export function LivePage() {
   const todayAvg = todayWalking > 0 ? ((Number(t.weight_sum_left_lb) + Number(t.weight_sum_right_lb)) * factor) / todayWalking : null;
   const todayDistance = fmtDistance(Number(t.distance_mm));
 
-  const status = statusLine(state, {
-    ageSeconds,
-    asleepSince: live?.asleep_since ? fmtWhen(Date.parse(live.asleep_since), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday") : null,
-    lastReadingAt: liveT !== null ? when(liveT) : null,
-    heardBefore: feed.last_seen_at !== null,
-  });
+  const title: Record<LiveState, string> = {
+    live: "Live",
+    awake: "Awake, not in use",
+    asleep: live?.asleep_since ? `Asleep since ${when(Date.parse(live.asleep_since))}` : "Asleep",
+    stale: `No update for ${agoWords(ageSeconds)}`,
+    never: feed.last_seen_at ? "No live reading yet" : "Never heard from this walker",
+    unreachable: "This page is not getting updates",
+  };
+  const note: Record<LiveState, string> = {
+    // A fresh reading's age is not counted: "0 seconds", "1 second" changed the sentence every second.
+    live: "Updated just now. The walker sends a reading every second while it is awake.",
+    awake: "Updated just now. Nothing is recorded until the walker is in use.",
+    asleep: "The walker sleeps when it has not been used for a while and wakes when it is used.",
+    stale: "The walker may be out of Wi-Fi range or out of power. Readings it takes meanwhile are kept on the walker and arrive when it reconnects.",
+    never: feed.last_seen_at
+      ? `Last check-in ${fmtWhen(Date.parse(feed.last_seen_at), zone, today).replace(/^Today/, "today").replace(/^Yesterday/, "yesterday")}. A reading appears here when the walker is next awake.`
+      : "Nothing has been uploaded yet. A reading appears here when the walker is first switched on and reaches Wi-Fi.",
+    unreachable: `It has not reached the database for ${agoWords(silentSeconds)}. It tries again every second.`,
+  };
   const lastKnown = live && liveT !== null ? `Last known reading, ${when(liveT)}` : null;
 
   return (
     <div className="stack live" data-testid="live-page" data-state={state} data-reads={held.reads}>
-      {/* The status, in the page header. The line people see counts seconds, so it is hidden from
-          screen readers; they are told the state by the polite region beside it, which changes
-          only when the state does. */}
-      <HeaderStatus>
-        <p className="live-state" aria-hidden="true">
-          <span className={`live-dot live-dot-${current ? "on" : "off"}`} />
-          <span data-testid="live-status" data-state={state} data-age={live ? Math.floor(ageSeconds) : ""}>{status.text}</span>
-          {status.detail && <span className="live-state-detail" data-testid="live-status-detail">{status.detail}</span>}
+      <Card className="live-status" testId="live-status-card">
+        <p className="live-state" role="status" data-testid="live-status" data-state={state} data-age={live ? Math.floor(ageSeconds) : ""}>
+          <span className={`live-dot live-dot-${current ? "on" : "off"}`} aria-hidden="true" />{title[state]}
         </p>
-        <p className="sr-only" role="status" aria-live="polite" data-testid="live-status-announce">{status.announce}</p>
-      </HeaderStatus>
+        <p className="footnote" data-testid="live-status-note">{note[state]}</p>
+      </Card>
 
       <div className="period live-reading">
         <Card className="hero" testId="live-weight-card" label="Weight on the walker">
@@ -213,11 +219,16 @@ export function LivePage() {
 
         <div className="stats live-stats" data-testid="live-stats">
           <Stat label="Speed" value={fmtSpeed(speed)} unit={speed === null ? undefined : "mph"} testId="live-speed" raw={speed === null ? null : mmPerSToMph(speed)} />
+          <Stat
+            label={session && !sessionNow ? "Last session" : "This session"} value={session ? feetText(session.distance_mm, config.mmPerFoot) : DASH}
+            unit={session ? "ft" : undefined} testId="live-session-distance" raw={session ? session.distance_mm : null}
+          />
           <Stat label="This walk" value={walkDistance.value} unit={walkDistance.unit || undefined} testId="live-walk-distance" raw={walk ? walk.distance_mm : null} />
           <Stat label="Walking time" value={walk ? clockText(walk.walking_seconds) : DASH} testId="live-walk-time" raw={walk ? walk.walking_seconds : null} />
           <p className="stats-note" data-testid="live-stats-note">
             {!current && lastKnown ? `${lastKnown}. ` : ""}
             {walk ? `This walk started at ${fmtTime(Date.parse(walk.started_at), zone)}.` : live ? "No walk in progress." : "No reading yet."}
+            {" "}<span data-testid="live-session-note">{sessionNote}</span>
           </p>
         </div>
 
@@ -230,7 +241,7 @@ export function LivePage() {
               <div className="visual" data-testid="live-visual-distance">
                 <div className="visual-head">
                   <span>Distance</span>
-                  <span data-testid="live-distance-now" data-value={coveredMm}>{distanceTextIn(coveredMm, distanceUnit)}</span>
+                  <span><span data-testid="live-distance-now" data-value={coveredMm}>{distanceTextIn(coveredMm, distanceUnit)}</span> in the last two minutes</span>
                 </div>
                 <LiveChart
                   series={distanceSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={distanceIn(config.liveChartMinFt * config.mmPerFoot, distanceUnit)}
