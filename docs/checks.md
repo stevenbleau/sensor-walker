@@ -54,7 +54,7 @@ the tests in `simulator/tests/` in order. About 1 minute, of which the tests are
 `npm run check:m1` still passes on the same migrations.
 
 The last test file deletes all simulated data, so the database is clean afterwards.
-For milestone 3, run `npm run sim:year` to put the simulated year (and the local login) back.
+For milestone 3, run `npm run check:m3` or `npm run sim:year` to put the simulated year (and the local login) back.
 
 | Acceptance check (plan section 10, milestone 2) | Test file |
 | --- | --- |
@@ -70,6 +70,48 @@ For milestone 3, run `npm run sim:year` to put the simulated year (and the local
 | `npm run sim:device` | Runs the fake device scenario (offline gap, late backlog, resend) |
 | `npm run sim:delete` | Deletes every simulated walker, its rows and the simulated login |
 | `npm run test:m2` | Runs the milestone 2 tests without resetting |
+
+## Milestone 3: web app on simulated data
+
+```
+npm run check:m3
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, loads
+the simulated year (`npm run sim:year`), writes the web app's local settings, builds the web app, and
+runs every milestone 3 test. About TIME_TOTAL, of which the tests are about TIME_TESTS. It leaves the
+simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
+
+Order matters when running all three: `npm run check:m2` ends by deleting all simulated data. Run
+`check:m1`, then `check:m2`, then `check:m3` last (or `npm run sim:year` after `check:m2`).
+
+The browser tests run the built app in Chromium (Playwright), served under `/sensor-walker/` the way
+GitHub Pages would serve it, with the browser's clock set to Tokyo time so that any use of the
+browser's time zone instead of the walker's would show. Expected numbers come from the simulator's
+manifest (`simulator/.local/manifest.json`), not from the app's own code.
+
+| Acceptance check (plan section 10, milestone 3) | Test file |
+| --- | --- |
+| Every view shows the simulator's known trend correctly: Latest, Day, Week, Month, Year and Custom equal the manifest | `web/tests/e2e/01-views.spec.ts` |
+| Daylight saving days, partial weeks and empty periods display properly | `web/tests/e2e/02-calendar.spec.ts` |
+| A goal works in both directions, mid-period, at the end, and with too little walking | `web/tests/e2e/03-goals.spec.ts`, `web/tests/db/goal_result.test.mjs` |
+| Any custom range gives the same average as a hand calculation | `web/tests/e2e/04-custom.spec.ts` |
+| With no baseline or goal set, nothing looks unfinished (at 390 and 1440, with screenshots) | `web/tests/e2e/05-fresh.spec.ts` |
+| Works on a phone-size screen: 390 wide, no sideways scroll, every control reachable (also run at 1440) | `web/tests/e2e/06-layout.spec.ts` |
+| Plan section 9: no secret key in the built web app | `scripts/check-web-secrets.mjs` (`npm run web:secrets`), proven to catch one by `web/tests/unit/secrets.test.ts` |
+| A user cannot record a goal result on someone else's walker | `web/tests/db/goal_result.test.mjs` |
+| (extra) the aggregation module with no database: sums before dividing, time zones, 23 and 25 hour days, like-with-like periods, goal progress | `web/tests/unit/aggregate.test.ts` |
+| (extra) plan section 8 "Other behavior": sign in and out, walker picker, simulated label, check-in notice, Zero, display factor, baseline, loading, error, offline, no third-party requests | `web/tests/e2e/07-states.spec.ts` |
+| Owner reviews the design | Steven. Not automated; `npm run shots:m3` makes the screenshots |
+
+| Command | What it does |
+| --- | --- |
+| `npm run web:dev` | Serves the app locally against the local stack |
+| `npm run web:build` | Type-checks and builds to `web/dist/` |
+| `npm run web:env` | Writes the local settings file from the running stack (public key only) |
+| `npm run web:secrets` | Fails if a secret key is in `web/dist/` |
+| `npm run test:m3` | Runs the milestone 3 tests without resetting (needs the simulated year and a build) |
+| `npm run shots:m3` | Screenshots of every view and state at 390 and 1440 into `qa/report/` (git-ignored), named `m3-<nn>-<what>-<phone or wide>.png` |
 
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 

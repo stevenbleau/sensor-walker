@@ -9,7 +9,7 @@ The spec is `sensor-walker-plan.md`, sections 5, 7 and 9. This is a tracking pro
 | --- | --- | --- |
 | `walkers` | A walker | `label`, `time_zone` (IANA name), `token_hash`, `distance_per_count_mm` (default 50), `height_setting`, `weight_display_factor` (default 1.0), `firmware_version`, `last_seen_at`, `is_simulated` (default false; milestone 2) |
 | `walker_access` | A user who may see a walker | The owner adds rows by hand |
-| `goals` | A target average in pounds for a date range | `direction` is `at_or_under` or `at_least` and is required. Past goals are kept |
+| `goals` | A target average in pounds for a date range | `direction` is `at_or_under` or `at_least` and is required. Past goals are kept. Result columns added in milestone 3 (below) |
 | `baselines` | A date range the user picked | At most one per walker has `is_active = true` |
 | `samples` | One second of raw readings | `t`, `l`, `r` (signed pounds), `lc`, `rc` (wheel counts). Primary key `(walker_id, t)` |
 | `minute_summaries` | One UTC minute | `active_seconds`, `walking_seconds`, `weight_sum_left_lb`, `weight_sum_right_lb`, `peak_weight_lb`, `distance_mm` |
@@ -148,3 +148,23 @@ data until someone runs it or a schedule is added in a later milestone.
 `walkers.is_simulated` marks walkers made by `simulator/`. Logged-in users can read it for their own
 walkers. No API role can set it, and `ingest` never reads or writes it. `select public.delete_simulated_walkers();`
 (service role only) deletes every flagged walker and, by cascade, all of its rows. See `docs/simulator.md`.
+
+## Goal results (milestone 3)
+
+Migration `20261228000007_goal_results.sql` adds four columns to `goals`: `final_avg_lb`,
+`final_walking_seconds`, `result` (`met`, `not_met` or `not_enough_walking`) and `recorded_at`.
+
+Logged-in users still cannot update `goals`. The only way to fill these columns is the function
+`record_goal_result(goal id)`, which the web app calls the first time a goal is seen after its last day:
+
+- It works the numbers out itself from `minute_summaries` over the goal's dates in the walker's time
+  zone (weight sum divided by walking seconds). The caller cannot pass in an average or a result.
+- It refuses before the goal's last day has ended in the walker's time zone.
+- It records once. Calling it again returns the stored row unchanged, so data that uploads later
+  does not change a recorded result.
+- It refuses a goal on a walker the caller has no row for in `walker_access`, with the same answer
+  as for a goal that does not exist.
+- `not_enough_walking` when the walking time is under `app_config.enough_data_minutes`.
+
+Tests: `web/tests/db/goal_result.test.mjs` (including a second user who cannot use it on someone
+else's walker).

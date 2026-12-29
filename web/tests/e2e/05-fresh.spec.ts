@@ -17,7 +17,11 @@ test.afterAll(() => withDb((d) => removeSecondUser(d)));
 const size = () => (test.info().project.name.endsWith("wide") ? "wide" : "phone");
 async function shot(page: Page, name: string) {
   mkdirSync(reportDir, { recursive: true });
+  // For the picture only, the floating tab bar is pinned to the end of the page (a full-page
+  // capture would paint it across the middle).
+  const style = await page.addStyleTag({ content: ".shell{position:relative}.tabbar{position:absolute!important}" });
   await page.screenshot({ path: join(reportDir, `m3-fresh-${name}-${size()}.png`), fullPage: true });
+  await style.evaluate((el) => el.remove());
 }
 const pageText = (page: Page) => page.locator("body").innerText();
 
