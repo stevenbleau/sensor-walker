@@ -399,6 +399,17 @@ function DayView({ date, ...overlay }: { date: DateStr } & Overlay) {
 
 const BY: Record<string, string> = { hour: "By hour", day: "By day", month: "By month" };
 
+/** The second line under a chart column: the day of the month under the weekday, on a week. */
+const pointSub = (view: PeriodView, b: Bucket, timeZone: string): string | undefined =>
+  (b.kind === "day" && view.kind === "week" ? bucketLabel(b, timeZone) : undefined);
+
+/** A list row's name on two lines where it has two parts ("Mon" over "Dec 21", "Dec" over "2026"). The text itself is unchanged. */
+function BucketName({ name }: { name: string }) {
+  const m = /^([A-Za-z]{3})(,? )(.+)$/.exec(name);
+  if (!m) return <>{name}</>;
+  return <><span>{m[1]}</span><span className="sr-only">{m[2]}</span><span className="bucket-name-sub">{m[3]}</span></>;
+}
+
 function pointLabel(view: PeriodView, b: Bucket, timeZone: string): string {
   if (b.kind === "day" && view.kind === "week") return fmtWeekday(b.range.start);
   if (b.kind === "day" && view.kind === "custom") return fmtMonthDay(b.range.start);
@@ -468,7 +479,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
   const points: ChartPoint[] = buckets.map((b, i) => {
     const cmp = compare?.buckets[i];
     return {
-      key: b.key, label: pointLabel(view, b, walker.time_zone), longLabel: bucketLongLabel(b, walker.time_zone),
+      key: b.key, label: pointLabel(view, b, walker.time_zone), sub: pointSub(view, b, walker.time_zone), longLabel: bucketLongLabel(b, walker.time_zone),
       value: mv.value(b.totals), seconds: b.totals.walkingSeconds, hollow: !bars && !b.enough && view.bucketKind !== "hour",
       compare: showCompareSeries ? (cmp ? mv.value(cmp.totals) : null) : undefined,
     };
@@ -570,7 +581,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
     const before = runningBefore?.[i]?.totalMm ?? null;
     const value = r.totalMm === null ? null : distanceIn(r.totalMm, totalUnit);
     return {
-      key: b.key, label: pointLabel(view, b, walker.time_zone), longLabel: bucketLongLabel(b, walker.time_zone),
+      key: b.key, label: pointLabel(view, b, walker.time_zone), sub: pointSub(view, b, walker.time_zone), longLabel: bucketLongLabel(b, walker.time_zone),
       value, seconds: b.totals.walkingSeconds, noData: r.noData,
       compare: runningBefore ? (before === null ? null : distanceIn(before, totalUnit)) : undefined,
       say: value === null ? "not yet" : r.noData ? `no data, the total stays at ${totalSay(value)}` : `${totalSay(value)} so far`,
@@ -770,7 +781,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
                 <li key={b.key} className={`bucket-row ${b.key === selected ? "is-selected" : ""} ${i === todayIndex ? "is-now" : ""}`} data-key={b.key} data-state={state}>
                   <div className="bucket-name">
                     {view.bucketKind === "hour" ? name
-                      : <button type="button" className="row-button" aria-pressed={b.key === selected} aria-label={`${name}. ${selectVerb}.`} onClick={() => selectFromList(i)}>{name}</button>}
+                      : <button type="button" className="row-button" aria-pressed={b.key === selected} aria-label={`${name}. ${selectVerb}.`} onClick={() => selectFromList(i)}><BucketName name={name} /></button>}
                   </div>
                   <div className="bucket-main">
                     {state === "no-data" ? <span className="bucket-value bucket-none">No data</span>
@@ -778,7 +789,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
                       : <span className="bucket-value" data-value={b.totals.distanceMm}>{distanceText(b.totals.distanceMm)}</span>}
                     {cmp && <span className="bucket-before" data-value={hasData(cmp.totals) ? cmp.totals.distanceMm : ""}>{cmp.kind === "day" ? fmtMonthDay(cmp.range.start) : bucketLongLabel(cmp, walker.time_zone)} · {hasData(cmp.totals) ? distanceText(cmp.totals.distanceMm) : "no data"}</span>}
                   </div>
-                  <div className="bucket-diff">{both ? distanceDifference(b.totals.distanceMm, cmp.totals.distanceMm).text.replace("The same", "the same") : ""}</div>
+                  <div className="bucket-diff">{both ? distanceDifference(b.totals.distanceMm, cmp.totals.distanceMm).text.replace("The same", "the same") : <span className="bucket-dash" aria-hidden="true" />}</div>
                 </li>
               );
             })}
@@ -995,10 +1006,16 @@ function LatestView() {
 
       <div className="side">
         {upload}
-        <Card testId="latest-day-card">
-          <Kicker>Same day</Kicker>
-          <p className="muted">This walk started {fmtDate(date)} at {fmtTime(startMs, walker.time_zone)}.</p>
-          <a className="button button-outline button-small" href={"#" + withMetric(`/day/${date}`, metric)}>Open the day</a>
+        {/* The Figma list row card: a title over a small line, with a chevron. The whole row is the link. */}
+        <Card className="row-card" testId="latest-day-card">
+          <h2 className="sr-only">Same day</h2>
+          <a className="row-link" href={"#" + withMetric(`/day/${date}`, metric)}>
+            <span className="row-text">
+              <span className="row-title">Open the day</span>
+              <span className="row-sub">This walk started {fmtDate(date)} at {fmtTime(startMs, walker.time_zone)}.</span>
+            </span>
+            <Icon name="next" />
+          </a>
         </Card>
       </div>
     </div>

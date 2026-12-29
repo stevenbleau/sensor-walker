@@ -1,4 +1,4 @@
-// Session, walker choice and the shell (phone: floating nav; wide: sidebar). Routes are in the hash.
+// Session, walker choice and the shell (phone: floating icon nav; wide: sidebar with text labels). Routes are in the hash.
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -193,12 +193,10 @@ function Signed({ session, online }: { session: Session; online: boolean }) {
 
         <main className="main" id="main">
           <header className="page-head">
-            <div>
-              {walkers.length === 1 && <p className="page-kicker" data-testid="walker-label">{walker.label}</p>}
-              <h1 className="page-title">{title}</h1>
-            </div>
+            <h1 className="page-title">{title}</h1>
             <div className="page-head-side">
-              {walker.is_simulated && <Chip tone="outline" testId="simulated-label">Simulated data</Chip>}
+              {walkers.length === 1 && <p className="page-kicker" data-testid="walker-label">{walker.label}</p>}
+              {walker.is_simulated && <Chip tone="tint" testId="simulated-label">Simulated data</Chip>}
               {walkers.length > 1 && (
                 <label className="walker-picker">
                   <span className="sr-only">Walker</span>
@@ -220,9 +218,8 @@ function Signed({ session, online }: { session: Session; online: boolean }) {
 
         <nav aria-label="Sections" className="tabbar">
           {NAV.map((n) => (
-            <a key={n.key} href={n.href} aria-current={n.key === section ? "page" : undefined}>
+            <a key={n.key} href={n.href} aria-label={n.label} title={n.label} aria-current={n.key === section ? "page" : undefined}>
               <Icon name={n.icon} />
-              <span>{n.label}</span>
             </a>
           ))}
         </nav>

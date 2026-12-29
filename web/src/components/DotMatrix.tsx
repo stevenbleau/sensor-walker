@@ -1,5 +1,6 @@
 // Distance by bucket as columns of dots (the Telo Trends card): teal for this period, grey for the
 // previous period where it was higher, a dark dot on top of today's column, a faint track behind.
+// Sizes are the Figma dot matrix's (docs/design-spec.md).
 // A bucket with no data has no track and is shaded instead: a gap, never a column of zero.
 // The Table button beside it shows the same numbers, so this SVG is described, not read out.
 
@@ -34,26 +35,33 @@ interface Props {
   step: number;
 }
 
-const MIN_ROWS = 8;
+/** The Figma dot matrix, in px: 10 px dots 2 px apart in 24 px columns, at least 8 dots tall, the label 6 px under them in a 13 / 16 line. */
+const MIN_ROWS = 8, DOT = 10, DOT_GAP = 2, COLUMN = 24, LABEL_GAP = 6, LINE_H = 16, BASELINE = 12;
 
 export function DotMatrix({ columns, nowIndex, selectedIndex, onSelect, selectVerb, ariaLabel, unit, step }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const width = Math.max(useWidth(wrap), 220);
   const n = Math.max(columns.length, 1);
-  const colW = width / n;
-  // Telo: dots about 9 px on a phone, a little larger when the columns have room.
-  const d = Math.max(5, Math.min(colW >= 64 ? 12 : colW >= 40 ? 10 : 9, colW - 8));
-  const pitch = d + Math.max(2, Math.round(d * 0.3));
+  const d = DOT;
+  const pitch = DOT + DOT_GAP;
   const rows = Math.max(MIN_ROWS, ...columns.map((c) => Math.max(c.dots, c.compareDots ?? 0)));
-  const top = 6;
-  const dotsH = rows * pitch;
-  const height = top + dotsH + 30;
-  const cx = (i: number) => (i + 0.5) * colW;
-  const cy = (row: number) => top + (rows - 1 - row) * pitch + pitch / 2;
+  const dotsH = rows * pitch - DOT_GAP;
+  const height = dotsH + LABEL_GAP + LINE_H;
 
+  // The columns are spread across the card's inner width: the first and the last sit at its edges,
+  // moved in only as far as their labels need to stay inside (about 4.6 px a character from the middle).
   const widest = Math.max(1, ...columns.map((c) => c.label.length));
-  const every = Math.max(1, Math.ceil((widest * 7.2 + 6) / colW));
-  const bandW = Math.min(colW - 4, d + 16);
+  const inset = Math.min(width / (2 * n), Math.max(COLUMN / 2, Math.ceil(widest * 4.6) + 1));
+  const spacing = n > 1 ? (width - 2 * inset) / (n - 1) : width;
+  const cx = (i: number) => (n > 1 ? inset + i * spacing : width / 2);
+  const cy = (row: number) => (rows - 1 - row) * pitch + d / 2;
+  /** Each column's share of the width, for its button: from halfway to the column before to halfway to the next. */
+  const left = (i: number) => (i === 0 ? 0 : cx(i) - spacing / 2);
+  const right = (i: number) => (i === n - 1 ? width : cx(i) + spacing / 2);
+
+  const every = Math.max(1, Math.ceil((widest * 7.6 + 6) / spacing));
+  const bandW = Math.min(spacing, COLUMN);
+  const selectedW = Math.max(Math.min(spacing - 2, COLUMN + 16), 2);
 
   return (
     <div ref={wrap} className="chart">
@@ -67,7 +75,7 @@ export function DotMatrix({ columns, nowIndex, selectedIndex, onSelect, selectVe
         {columns.map((c, i) => {
           const marks = [];
           if (c.noData) {
-            marks.push(<rect key="band" x={cx(i) - bandW / 2} y={top} width={bandW} height={dotsH} rx={Math.min(8, bandW / 2)} className="chart-nodata" data-testid="matrix-nodata" />);
+            marks.push(<rect key="band" x={cx(i) - bandW / 2} y={0} width={bandW} height={dotsH} rx={bandW / 2} className="chart-nodata" data-testid="matrix-nodata" />);
           }
           for (let row = 0; row < rows; row++) {
             const cls = row < c.dots ? (i === nowIndex && row === c.dots - 1 ? "matrix-dot matrix-dot-now" : "matrix-dot")
@@ -79,16 +87,16 @@ export function DotMatrix({ columns, nowIndex, selectedIndex, onSelect, selectVe
         })}
 
         {selectedIndex !== null && columns[selectedIndex] && (
-          <rect x={selectedIndex * colW + 1} y={0} width={Math.max(colW - 2, 2)} height={height - 2} rx={8} className="chart-selected" />
+          <rect x={cx(selectedIndex) - selectedW / 2} y={-4} width={selectedW} height={height + 8} rx={6} className="chart-selected" />
         )}
 
         {columns.map((c, i) => (i % every === 0 || i === nowIndex && every === 1) && (
-          <text key={c.key} x={Math.min(Math.max(cx(i), c.label.length * 3.7 + 1), width - c.label.length * 3.7 - 1)} y={height - 9} textAnchor="middle" className={i === nowIndex ? "chart-axis matrix-label matrix-label-now" : "chart-axis matrix-label"}>{c.label}</text>
+          <text key={c.key} x={Math.min(Math.max(cx(i), c.label.length * 4.6 + 1), width - c.label.length * 4.6 - 1)} y={dotsH + LABEL_GAP + BASELINE} textAnchor="middle" className={i === nowIndex ? "chart-axis matrix-label matrix-label-now" : "chart-axis matrix-label"}>{c.label}</text>
         ))}
 
         {onSelect && columns.map((c, i) => (
           <rect
-            key={c.key} x={i * colW} y={0} width={colW} height={height - 2} rx={8} className="chart-hit matrix-hit"
+            key={c.key} x={left(i)} y={0} width={right(i) - left(i)} height={height} rx={6} className="chart-hit matrix-hit"
             role="button" tabIndex={0} aria-pressed={i === selectedIndex}
             data-key={c.key} data-value={c.value ?? ""} data-compare={c.compare ?? ""} data-dots={c.dots} data-compare-dots={c.compareDots ?? ""} data-nodata={c.noData ? "true" : undefined}
             aria-label={`${c.longLabel}: ${c.say}. ${selectVerb}.`}

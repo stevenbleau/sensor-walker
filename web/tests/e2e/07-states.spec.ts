@@ -152,7 +152,9 @@ test("pounds lead, the note about the back legs, a table for every chart, no lef
   for (const c of colors) {
     const [r, g, b] = c.match(/[\d.]+/g)!.map(Number);
     const grey = Math.max(r, g, b) - Math.min(r, g, b) <= 12;
-    const teal = b >= r + 40 && g >= r + 40; // the Telo teal and its tints
+    // The one teal and its tints, down to the Figma file's lightest (accent-mist #C5DDE1, accent-tint #D9F9FB):
+    // green and blue both above red, and close to each other. A red, a green or an amber is not.
+    const teal = b >= r + 20 && g >= r + 20 && Math.abs(g - b) <= 16;
     expect(grey || teal, `color ${c}`).toBe(true);
   }
 });

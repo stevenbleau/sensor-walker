@@ -3,6 +3,8 @@
 // Totals (distance) are drawn as bars from zero instead: teal, the comparison in grey beside them,
 // the latest one dark. A bar of zero is a short stub; a missing value is no bar at all.
 // Each chart has a Table alternative (see DataTable), so this SVG is described, not read out.
+// Sizes are the Figma line chart's (docs/design-spec.md): a 36 px scale column, the plot 160 high and
+// 8 px from it, 7 px points, a 10 px dot for now, and under the plot one or two centred lines a column.
 
 import { useRef } from "react";
 import { useWidth } from "../hooks";
@@ -11,6 +13,8 @@ export interface ChartPoint {
   key: string;
   /** Short axis label. */
   label: string;
+  /** A second line under the label (the day number under the weekday). */
+  sub?: string;
   /** Full label for the readout and for assistive technology. */
   longLabel: string;
   /** Null draws a gap. */
@@ -55,7 +59,6 @@ interface Props {
   ticks?: { at: number; label: string }[];
   ariaLabel: string;
   unit?: string;
-  height?: number;
   /** "line" for averages and rates, "bars" for totals. */
   variant?: "line" | "bars";
   /** The smallest spread of values the axis shows, so a steady series is not blown up. */
@@ -74,6 +77,11 @@ interface Props {
 }
 
 const STEPS = [1, 2, 3, 4, 6, 12, 24, 48];
+
+/** The Figma line chart's measurements, in px. */
+const SCALE_W = 36, SCALE_GAP = 8, PLOT_H = 160, POINT_R = 3.5, NOW_R = 5, LINE_H = 16, LABEL_GAP = 8, SUB_GAP = 2;
+/** Where a 13 / 16 line's baseline sits below its top. */
+const BASELINE = 12;
 
 interface Scale { min: number; max: number; ticks: number[]; decimals: number }
 
@@ -98,7 +106,7 @@ const tickText = (t: number, decimals: number) => t.toLocaleString("en-US", { mi
 
 /** A bar with a rounded top, standing on the axis. */
 function barPath(x: number, w: number, top: number, bottom: number): string {
-  const r = Math.max(0, Math.min(4, w / 2, bottom - top));
+  const r = Math.max(0, Math.min(6, w / 2, bottom - top));
   return `M${x.toFixed(1)} ${bottom.toFixed(1)}V${(top + r).toFixed(1)}q0 ${-r} ${r} ${-r}h${(w - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}V${bottom.toFixed(1)}Z`;
 }
 
@@ -123,7 +131,7 @@ function segments(xs: number[], ys: (number | null)[], breakOver: number): { pat
 
 export function Chart({
   points, lines = [], markers = [], nowIndex = null, selectedIndex = null, onSelect, selectVerb = "Select",
-  dense = false, span, ticks, ariaLabel, unit = "lb", height = 200, variant = "line", minSpan = 1,
+  dense = false, span, ticks, ariaLabel, unit = "lb", variant = "line", minSpan = 1,
   emptyText = "no walking recorded", format, fromZero = false, compareDashed = false, shadeNoData = true, testId = "chart",
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -140,10 +148,16 @@ export function Chart({
   const scale = niceScale(values, minSpan, bars || fromZero);
   const yLabels = scale.ticks.map((t, i) => (i === scale.ticks.length - 1 ? `${tickText(t, scale.decimals)} ${unit}` : tickText(t, scale.decimals)));
 
-  // The left margin fits the longest axis label (about 6.6 px a character at 12 px).
-  const M = { left: Math.max(40, Math.ceil(Math.max(0, ...yLabels.map((l) => l.length)) * 6.6) + 14), right: 12, top: 12, bottom: 28 };
+  // The scale column is 36 wide, or as wide as its longest label needs (about 7.2 px a character at 13 px).
+  const twoLines = !ticks && points.some((p) => p.sub);
+  const M = {
+    left: Math.max(SCALE_W, Math.ceil(Math.max(0, ...yLabels.map((l) => l.length)) * 7.2)) + SCALE_GAP, right: 12, top: 12,
+    bottom: LABEL_GAP + LINE_H + (twoLines ? SUB_GAP + LINE_H : 0),
+  };
   const plotW = Math.max(width - M.left - M.right, 40);
-  const plotH = height - M.top - M.bottom;
+  const plotH = PLOT_H;
+  const height = M.top + plotH + M.bottom;
+  const labelY = M.top + plotH + LABEL_GAP + BASELINE;
   const units = span ?? Math.max(points.length, 1);
   const unitW = plotW / units;
   const X = (u: number) => M.left + u * unitW;
@@ -155,11 +169,11 @@ export function Chart({
   const comp = bars ? none : segments(xs, points.map((p) => (p.compare === null || p.compare === undefined ? null : Y(p.compare))), Infinity);
 
   const widest = Math.max(1, ...points.map((p) => p.label.length));
-  const maxLabels = Math.max(2, Math.floor(plotW / (widest * 7 + 12)));
+  const maxLabels = Math.max(2, Math.floor(plotW / (widest * 7.6 + 12)));
   const step = STEPS.find((s) => points.length / s <= maxLabels) ?? Math.ceil(points.length / maxLabels);
-  const xTicks = ticks ?? points.map((p, i) => ({ at: i + 0.5, label: p.label })).filter((_, i) => i % step === 0);
+  const xTicks: { at: number; label: string; sub?: string }[] = ticks ?? points.map((p, i) => ({ at: i + 0.5, label: p.label, sub: p.sub })).filter((_, i) => i % step === 0);
   const showDots = !bars && !dense && points.length <= 62;
-  const r = points.length > 40 ? 2.5 : 3.5;
+  const r = points.length > 40 ? 2.5 : POINT_R;
 
   // Bars: one per bucket, or two side by side when there is a comparison series.
   const paired = bars && points.some((p) => p.compare !== undefined);
@@ -180,15 +194,19 @@ export function Chart({
         </defs>
         {scale.ticks.map((t, i) => (
           <g key={t}>
-            <line x1={M.left} x2={width - M.right} y1={Y(t)} y2={Y(t)} className="chart-grid" />
-            <text x={M.left - 8} y={Y(t)} className="chart-axis chart-axis-y" textAnchor="end" dominantBaseline="middle">{yLabels[i]}</text>
+            {/* As in Figma, one rule: under the plot. The scale's other steps are labels only. */}
+            {i === 0 && <line x1={M.left} x2={width - M.right} y1={Y(t)} y2={Y(t)} className="chart-grid" />}
+            <text x={M.left - SCALE_GAP} y={Y(t)} className="chart-axis chart-axis-y" textAnchor="end" dominantBaseline="middle">{yLabels[i]}</text>
           </g>
         ))}
         {xTicks.map((t, i) => (
-          <text
-            key={t.at} x={X(t.at)} y={height - 8} className="chart-axis chart-axis-x"
-            textAnchor={ticks && i === 0 ? "start" : ticks && i === xTicks.length - 1 ? "end" : "middle"}
-          >{t.label}</text>
+          <g key={t.at}>
+            <text
+              x={X(t.at)} y={labelY} className={twoLines ? "chart-axis chart-axis-x chart-axis-strong" : "chart-axis chart-axis-x"}
+              textAnchor={ticks && i === 0 ? "start" : ticks && i === xTicks.length - 1 ? "end" : "middle"}
+            >{t.label}</text>
+            {twoLines && t.sub && <text x={X(t.at)} y={labelY + LINE_H + SUB_GAP} className="chart-axis chart-axis-sub" textAnchor="middle">{t.sub}</text>}
+          </g>
         ))}
 
         {shadeNoData && points.map((p, i) => p.noData && (
@@ -226,7 +244,7 @@ export function Chart({
 
         {comp.paths.map((d, i) => <path key={i} d={d} className={compareDashed ? "chart-compare chart-compare-dashed" : "chart-compare"} />)}
         {showDots && points.map((p, i) => p.compare !== null && p.compare !== undefined && (
-          <circle key={p.key} cx={xs[i]} cy={Y(p.compare)} r={r - 0.5} className={compareDashed ? "chart-compare-dot chart-compare-dot-open" : "chart-compare-dot"} />
+          <circle key={p.key} cx={xs[i]} cy={Y(p.compare)} r={compareDashed ? r - 0.75 : r - 0.5} className={compareDashed ? "chart-compare-dot chart-compare-dot-open" : "chart-compare-dot"} />
         ))}
 
         {main.paths.map((d, i) => <path key={i} d={d} className="chart-series" data-testid="chart-series" />)}
@@ -235,12 +253,12 @@ export function Chart({
           <circle key={p.key} cx={xs[i]} cy={Y(p.value)} r={r} className={p.hollow ? "chart-dot chart-dot-hollow" : "chart-dot"} data-testid="chart-dot" />
         ))}
         {!bars && nowIndex !== null && points[nowIndex] && points[nowIndex].value !== null && (
-          <circle cx={xs[nowIndex]} cy={Y(points[nowIndex].value as number)} r={5.5} className="chart-now" data-testid="chart-now" />
+          <circle cx={xs[nowIndex]} cy={Y(points[nowIndex].value as number)} r={NOW_R} className="chart-now" data-testid="chart-now" />
         )}
 
         {onSelect && !dense && points.map((p, i) => (
           <rect
-            key={p.key} x={X(i)} y={0} width={unitW} height={height - 4} className="chart-hit" rx={6}
+            key={p.key} x={X(i)} y={0} width={unitW} height={height} className="chart-hit" rx={6}
             role="button" tabIndex={0} aria-pressed={i === selectedIndex}
             data-key={p.key} data-value={p.value ?? ""} data-compare={p.compare ?? ""} data-seconds={p.seconds ?? ""} data-nodata={p.noData ? "true" : undefined}
             aria-label={`${p.longLabel}: ${p.say ?? (p.value === null ? emptyText : say(p.value))}. ${selectVerb}.`}
@@ -255,30 +273,36 @@ export function Chart({
 
 export type Swatch = "series" | "compare" | "compare-dashed" | "goal" | "baseline" | "now" | "hollow" | "marker" | "bar" | "bar-compare" | "bar-now" | "dot" | "dot-compare" | "nodata";
 
+/** The legend's swatches, at the Figma sizes: a 16 by 3 px rounded bar for a line, three 4 by 3 px dashes for a dashed one, a 10 px dot. */
+const SWATCH_W: Partial<Record<Swatch, number>> = { dot: 10, "dot-compare": 10, now: 10, hollow: 10, bar: 10, "bar-compare": 10, "bar-now": 10, nodata: 12, marker: 6 };
+
 export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }) {
   return (
     <ul className="legend">
-      {items.map((it) => (
-        <li key={it.label}>
-          <svg width="22" height="12" aria-hidden="true" focusable="false">
-            {it.swatch === "series" && <line x1="1" x2="21" y1="6" y2="6" className="chart-series" />}
-            {it.swatch === "compare" && <line x1="1" x2="21" y1="6" y2="6" className="chart-compare" />}
-            {it.swatch === "compare-dashed" && <line x1="1" x2="21" y1="6" y2="6" className="chart-compare chart-compare-dashed" />}
-            {it.swatch === "dot" && <circle cx="11" cy="6" r="4.5" className="matrix-dot" />}
-            {it.swatch === "dot-compare" && <circle cx="11" cy="6" r="4.5" className="matrix-dot-compare" />}
-            {it.swatch === "nodata" && <rect x="5" y="0" width="12" height="12" rx="3" className="chart-nodata" />}
-            {it.swatch === "goal" && <line x1="1" x2="21" y1="6" y2="6" className="chart-line-goal" />}
-            {it.swatch === "baseline" && <line x1="1" x2="21" y1="6" y2="6" className="chart-line-baseline" />}
-            {it.swatch === "marker" && <line x1="11" x2="11" y1="0" y2="12" className="chart-marker" />}
-            {it.swatch === "now" && <circle cx="11" cy="6" r="4.5" className="chart-now" />}
-            {it.swatch === "bar" && <rect x="6" y="1" width="10" height="10" rx="3" className="chart-bar" />}
-            {it.swatch === "bar-compare" && <rect x="6" y="1" width="10" height="10" rx="3" className="chart-bar-compare" />}
-            {it.swatch === "bar-now" && <rect x="6" y="1" width="10" height="10" rx="3" className="chart-bar chart-bar-now" />}
-            {it.swatch === "hollow" && <circle cx="11" cy="6" r="3.5" className="chart-dot chart-dot-hollow" />}
-          </svg>
-          {it.label}
-        </li>
-      ))}
+      {items.map((it) => {
+        const w = SWATCH_W[it.swatch] ?? 16;
+        return (
+          <li key={it.label}>
+            <svg width={w} height="16" viewBox={`0 0 ${w} 16`} aria-hidden="true" focusable="false">
+              {it.swatch === "series" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar" />}
+              {it.swatch === "compare" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar-compare" />}
+              {it.swatch === "compare-dashed" && [0, 6, 12].map((x) => <rect key={x} x={x} y="6.5" width="4" height="3" rx="1" className="swatch-dash" />)}
+              {it.swatch === "dot" && <circle cx="5" cy="8" r="5" className="matrix-dot" />}
+              {it.swatch === "dot-compare" && <circle cx="5" cy="8" r="5" className="matrix-dot-compare" />}
+              {it.swatch === "nodata" && <rect x="0" y="2" width="12" height="12" rx="6" className="chart-nodata" />}
+              {it.swatch === "goal" && <line x1="0" x2="16" y1="8" y2="8" className="chart-line-goal" />}
+              {it.swatch === "baseline" && <line x1="1" x2="16" y1="8" y2="8" className="chart-line-baseline" />}
+              {it.swatch === "marker" && <line x1="3" x2="3" y1="2" y2="14" className="chart-marker" />}
+              {it.swatch === "now" && <circle cx="5" cy="8" r="5" className="chart-now" />}
+              {it.swatch === "bar" && <rect x="0" y="3" width="10" height="10" rx="3" className="chart-bar" />}
+              {it.swatch === "bar-compare" && <rect x="0" y="3" width="10" height="10" rx="3" className="chart-bar-compare" />}
+              {it.swatch === "bar-now" && <rect x="0" y="3" width="10" height="10" rx="3" className="chart-bar chart-bar-now" />}
+              {it.swatch === "hollow" && <circle cx="5" cy="8" r="3" className="chart-dot chart-dot-hollow" />}
+            </svg>
+            {it.label}
+          </li>
+        );
+      })}
     </ul>
   );
 }

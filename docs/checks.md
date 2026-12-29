@@ -134,6 +134,23 @@ Added on 2026-12-28 at Steven's request (distance is the headline by default, in
 | (extra) the list: each day against the previous period's same day, neutral words, one style for more and less; tapping a day lists its walks | `web/tests/e2e/10-distance.spec.ts` ("the list…") |
 | (extra) the running total, the dot size (8 to 12 dots) and the difference wording with no database | `web/tests/unit/aggregate.test.ts` ("distance as the headline…") |
 
+Added on 2026-12-28 at Steven's request (the styling matches his Figma file; `docs/design-spec.md`):
+
+| Acceptance check | Test file |
+| --- | --- |
+| Computed styles on the Week view at 390 wide equal the spec: body background, page padding, 48 px header, page title 34 / 40 / 500; 16 px to the switch, 16 px to the cards, 8 px between cards | `web/tests/e2e/11-figma-style.spec.ts` ("page…") |
+| Period switch height 44, padding 2, the active segment's colors; the metric and Chart / Table switches by the same rules, equal-width | `11-figma-style.spec.ts` ("period switch…") |
+| Cards radius 28 and padding 20; headline number 48px / 48px / 700 / -1.44px on Distance, Speed and Weight; unit 17px / 24px, 8 px after it on its baseline; kicker 13px / 16px / 0.78px uppercase; 8 px and 4 px inside the headline card | `11-figma-style.spec.ts` ("cards…") |
+| Stats in Stat/Value 20 / 32, centred | `11-figma-style.spec.ts` ("stats…") |
+| A dot is 10 by 10, 2 px apart, at least 8 tall, label 6 px below; legend as specified | `11-figma-style.spec.ts` ("dot matrix…") |
+| Line chart: 160 px plot, 36 px scale column, 7 px points, 10 px now dot, two-line day labels | `11-figma-style.spec.ts` ("line chart…") |
+| Day-by-day rows: 64 px and 96 px columns, 12 px padding and gaps, rules between rows, one style for more and less | `11-figma-style.spec.ts` ("day-by-day rows…") |
+| Nav height 64, radius 32, 48 px round icon-only items, each with its accessible name and a `title`; the sidebar keeps text labels | `11-figma-style.spec.ts` ("bottom nav…", "chips, the list row card…") |
+| Chips accent-tint, 6 by 12, Label/Small; the list row card radius 24 | `11-figma-style.spec.ts` ("chips, the list row card…") |
+| No stray sizes: every text on every view (chart and table) is one of the spec's 14 type styles | `11-figma-style.spec.ts` ("every text…") |
+| The stylesheet's tokens equal the spec's, and no rule sets type, a radius, a gap, padding or a margin with a literal value | `web/tests/unit/tokens.test.ts` |
+| Contrast 4.5 to 1, tap targets, focus rings, no clipped or overlapping text at six widths | unchanged: `06-layout.spec.ts`, `09-responsive.spec.ts` |
+
 In `08-metrics` and `10-distance` the plotted values are read from the chart itself (each column of
 a chart carries its unrounded value) and compared with sums worked out in the test from the manifest.
 The Day view is by hour and the manifest is by day, so there the hours are checked to add up to the

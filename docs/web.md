@@ -43,7 +43,7 @@ When finished: `npm run db:stop`.
 | `web/src/components/Chart.tsx` | The SVG chart: teal line, dark latest dot, grey comparison, dashed goal line, gaps left open; bars from zero for totals; the running total with its no-data hatch |
 | `web/src/components/DotMatrix.tsx` | Distance by bucket as columns of dots |
 | `web/src/views/` | Trends (Latest, Day, Week, Month, Year, Custom), Goals, Walker |
-| `web/src/styles/app.css` | Telo app tokens and styles; phone first, growing in steps to the desktop layout (see below) |
+| `web/src/styles/app.css` | The Figma file's tokens and type styles (`docs/design-spec.md`) and every rule built on them; phone first, growing in steps to the desktop layout (see below) |
 | `web/tests/` | Unit, database and browser tests, and the screenshot run (`docs/checks.md`) |
 
 Which table feeds which view: Day by hour and goal progress from `minute_summaries`; Week, Month,
@@ -74,8 +74,8 @@ headline card and the chart show. The other numbers stay beside the headline as 
   - Speed: the same card with the average speed in mph (distance / walking seconds, sums first).
   - Weight: exactly the card from before this change: pounds lead, a percentage only as small
     secondary text, and the note "Measured at the back legs. Compare it with your own past numbers."
-  - On a phone the Distance and Speed headline is Telo's size (48 px bold); the Weight headline keeps
-    its earlier, larger size.
+  - The headline number is the same size on all three and at every window width: Metric/LG, 48 / 48
+    bold, with its unit in Body/LG (see "The look" below).
 - **The tiles.** With Distance leading: average weight, peak weight, average speed, active time.
   With Speed leading: average weight, peak weight, distance, active time. The "Measured at the back
   legs…" note sits under the tiles, by the weight, and so does the "based on only 4 minutes of
@@ -147,11 +147,60 @@ speed appear when the card is at least 620 px wide. For Speed and Weight it is w
   `web/src/config.ts`; 1 gives the plain per-second speed. Distance on Latest is one bar for each minute
   of the walk (the same rows as its table), because a per-second total is just the speed again.
 
+## The look: Steven's Figma file
+
+**Decision (Steven, 2026-12-28): the web app's styling matches his Figma file "Telotherapy-App", page
+"Hi-fi – App", as closely as possible.** The director read the file through the Figma connector and
+wrote down its variables, type styles and component measurements. That spec is the source of truth
+for the look:
+
+- the director's copy: `dev/agents/state/telotherapy-prototype/figma-style-spec.md`
+- this repository's copy: `docs/design-spec.md`
+
+Where the spec disagrees with `dev/telo-app/design/tokens.css` or the BRIEF (for example cards are
+radius 28, not 20), the spec wins. The plan still wins on wording and behaviour.
+
+How it is applied:
+
+- `web/src/styles/app.css` names every variable of the spec in `:root` (colors, the space scale,
+  radii, the nav shadow, one `--type-…` for each type style with its `--track-…`). Rules use only
+  those: outside `:root` there is no literal font size, line height, weight, letter spacing, radius,
+  gap, padding or margin. `web/tests/unit/tokens.test.ts` fails if one is added.
+- The chart and dot matrix sizes (160 px plot, 36 px scale column, 7 and 10 px points, 10 px dots
+  2 px apart, two-line day labels) are constants at the top of `Chart.tsx` and `DotMatrix.tsx`.
+- `web/tests/e2e/11-figma-style.spec.ts` reads computed styles on the Week view at 390 wide and
+  checks them against the spec, and checks that every text on every view is one of the 14 type styles.
+
+Where the app differs from Figma, and why:
+
+| Difference | Why |
+| --- | --- |
+| "more" and "less" in one style (Body/Small, `text`) | Written in the spec: the plan allows no better or worse |
+| Day labels are "Mon", not "M"; list rows say "Mon" over "Dec 21", not "Sat 14" | The plan's wording is kept. The list's two lines are the same text, "Mon, Dec 21" |
+| The view switch has six choices; on a phone its segments are as wide as their labels plus an equal share, not equal | Six equal segments leave "Custom" touching the ends of its pill. The metric switch and Chart / Table are equal-width |
+| A date row (arrows, date field) between the view switch and the cards | Plan section 8: a date picker on every chart. 8 px under the switch, then 16 px to the cards |
+| Four stats, two by two on a phone, each unit beside its number | The app has four numbers with two-word labels; "2 h 39" over "min" reads badly stacked |
+| The dot matrix can be 9 to 12 dots tall | The dot size is picked so the tallest column is 8 to 12 dots (`dotMatrixMaxDots`); it is never under 8 |
+| The bottom nav is centred, with three items | The app has no Session button beside it |
+| The walker's name and the "Simulated data" chip sit at the right of the header | The plan needs both; the header stays 48 high |
+| Latest: "Same day" is a heading for screen readers only | That card became the Figma list row (title, small line, chevron), which has no overline |
+| A day with nothing to compare shows the 12 by 3 px bar alone on the right | Figma repeats "Rest day" there; the app says "No data" once, in the middle |
+
+Not in Figma, built from the same tokens, type styles and card rules: the desktop layout and
+sidebar, sign-in, forms and inputs (white, radius full, a 1 px `text-muted` edge so the field is
+visible at 3 to 1), the date picker, tables, the Goals and Walker pages, bars on Latest, the hatch for
+no data, and the empty, loading, error and offline states. Insets inside a card (messages, the recent
+average) use radius 6, the one small radius in the file.
+
+Accessibility: `text-muted` is 5.3 to 1 on `neutral-100`, 5.9 to 1 on `bg` and 6.4 to 1 on white.
+Every control is at least 44 px high to tap (a segment is 44 high; the pill drawn inside is 40). The
+nav's icon links carry their names (`aria-label`) and a `title`. Focus rings are unchanged.
+
 ## How the layout grows with the window
 
 | Window | Layout |
 | --- | --- |
-| under 600 | Phone: one column, floating tab bar, stats two by two |
+| under 600 | Phone: one column, floating icon nav, stats two by two |
 | 600 to 767 | The same column, wider (up to 880) |
 | 768 to 1023 | Stats in one row of four; goal and walks cards side by side; Goals and Walker in two columns |
 | 1024 to 1279 | The sidebar replaces the tab bar; the content keeps the 768 arrangement |

@@ -1,4 +1,4 @@
-// Small building blocks on the Telo tokens: cards, kickers, numbers with a light unit, pills, chips,
+// Small building blocks on the Figma file's tokens (docs/design-spec.md): cards, kickers, numbers with a light unit, pills, chips,
 // tables and the designed loading, empty and error states.
 
 import { useEffect, useRef, type ReactNode } from "react";
@@ -40,7 +40,7 @@ export function Stat({ label, value, unit, testId, raw, note, tag }: { label: st
   );
 }
 
-export function Chip({ children, tone = "neutral", testId }: { children: ReactNode; tone?: "neutral" | "tint" | "outline"; testId?: string }) {
+export function Chip({ children, tone = "neutral", testId }: { children: ReactNode; tone?: "neutral" | "tint"; testId?: string }) {
   return <span className={`chip chip-${tone}`} data-testid={testId}>{children}</span>;
 }
 
