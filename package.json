@@ -1,0 +1,21 @@
+{
+  "name": "sensor-walker",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sensor walker prototype: firmware, database and web app. Not a medical device.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:start": "supabase start -x studio,storage-api,imgproxy,realtime,mailpit,postgres-meta,logflare,vector,supavisor",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "test:m1": "node --test --test-concurrency=1 supabase/tests/",
+    "check:m1": "npm run db:start && npm run db:reset && npm run test:m1"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1",
+    "supabase": "^3.8.0"
+  }
+}
