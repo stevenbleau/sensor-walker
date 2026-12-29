@@ -171,8 +171,9 @@ pio device monitor -d firmware
 Keep all weight off the load cells while it starts: it zeroes at boot. Expected:
 
 ```
-Sensor walker 0.4.0, production mode. 1 wheel sensor(s).
-event boot {"firmware":"0.4.0","boot":1,"wheel_sensors":1,"calibrated":[true,true]}
+Sensor walker 0.5.0, production mode. 1 wheel sensor(s).
+Live uploads: every 1 s while awake, Wi-Fi kept on.
+event boot {"firmware":"0.5.0","boot":1,"wheel_sensors":1,"calibrated":[true,true]}
 event zero {"source":"boot",...}
 upload accepted: 0 samples, 2 events, 0 commands
 Boot 1 done. Clock set. Zero raw: left 183422, right -90210.
@@ -182,7 +183,7 @@ Then, as you use it:
 
 | You do | Serial shows |
 | --- | --- |
-| Press on a load cell or turn the wheel for 5 minutes | `upload accepted: 300 samples, ...` every 5 minutes |
+| Press on a load cell or turn the wheel | Uploads once a second (live uploads, the default). With `UPLOAD_INTERVAL_S 300`: `upload accepted: 300 samples, ...` every 5 minutes |
 | Leave it alone for 2 minutes | `upload accepted: ...`, then `event sleep {}` |
 | Turn the wheel while it sleeps | `event wake {"source":"wheel"}` |
 | Put more than 4 lb on a load cell while it sleeps | `event wake {"source":"load"}` within about 5 seconds |
@@ -197,14 +198,34 @@ npm run web:hosted
 ```
 
 Open http://localhost:5174 and sign in with the user you made in `docs/hosted.md`. The walker appears
-under the label you gave it. Data shows after the first accepted upload that held samples: up to
+under the label you gave it, and the app opens on **Live**.
+
+**Watch the Live page.** This is how the bench day ends:
+
+| You do | The Live page shows, within a second or two |
+| --- | --- |
+| Nothing, board just started | "Awake, not in use", about 0 lb |
+| Press on the left load cell | "Live"; the weight and the Left number rise, Right stays near 0 |
+| Press on the right one | The Right number rises |
+| Turn the wheel while pressing | Speed above 0, "This walk" and the walking time counting up, the chart's lines moving left |
+| Let go and wait 10 seconds | "Awake, not in use" |
+| Wait 2 more minutes | "Asleep since" and the time; the numbers marked "Last known reading" |
+| Turn the wheel | "Live" again within a few seconds |
+| Unplug the board | "No update for N seconds", counting up; the numbers marked "Last known reading" |
+
+Write down what you see against each row: none of this has been seen with a real board
+(`docs/firmware.md`). If the page says "Live" but the numbers change only every few seconds, uploads
+are slower than one a second: note roughly how often.
+
+The other pages fill from the same uploads. With `UPLOAD_INTERVAL_S 300` data shows up to
 5 minutes after you start, or sooner if you stop and it uploads before sleeping. Walks need wheel
 counts: weight with no wheel turning is "in use" but not "walking", so it adds no walking time.
 
 **Router test (milestone 6):** note the time. Unplug the router (or turn off the hotspot). Keep using
 the bench model for 30 minutes: press on a cell, turn the wheel now and then. Serial shows
-`upload failed (wifi, status 0), ...` every 5 minutes. Plug the router back in. Within 5 minutes
-serial shows several `upload accepted: 300 samples` lines. To count what arrived, in the Supabase
+upload failures (every 5 minutes at interval 300; with live uploads the Live page says "No update
+for ..." for the whole 30 minutes). Plug the router back in. Within 5 minutes the stored blocks are
+sent: several `upload accepted: 300 samples` lines. To count what arrived, in the Supabase
 dashboard's SQL editor:
 
 ```sql
@@ -212,9 +233,10 @@ select count(*), min(t), max(t) from public.samples
 where walker_id = '<walker id>' and t >= '<start, e.g. 2027-01-05 15:00:00+00>' and t < '<end>';
 ```
 
-There is one sample for every second the walker was in use. During each upload (a few seconds every
-5 minutes) weight is not sampled, so a few seconds per upload are expected to be absent; wheel counts
-from those seconds are kept in the next second.
+There is one sample for every second the walker was in use. With live uploads no second is expected
+to be absent, if the upload task works as designed: a missing second here is worth reporting. At
+interval 300, weight is not sampled during each upload (a few seconds every 5 minutes), so a few
+seconds per upload are expected to be absent; wheel counts from those seconds are kept in the next second.
 
 ## Troubleshooting
 

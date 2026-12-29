@@ -95,6 +95,34 @@ The token is shown once and saved nowhere; the database holds only its hash. If 
 the walker and add a new one. `--wheel-sensors` must match `WHEEL_SENSORS` in
 `firmware/include/config.h`.
 
+### A simulated walker on the hosted project (optional)
+
+To watch the hosted Live page before the board is built, add a second walker flagged as simulated
+and feed it from your laptop:
+
+```
+npm run walker:add -- --simulated --label "Simulated live walker" --time-zone America/Chicago --email <your email>
+```
+
+Save the token it prints into a file that holds nothing else, outside the repository (for example
+`~/sim-walker-token`), then:
+
+```
+npm run sim:live -- --url https://<project-ref>.supabase.co --token-file ~/sim-walker-token --minutes 10
+```
+
+The token is never typed as an argument (it would stay in the shell's history), and `sim:live` never
+takes the secret key: it is only a device. `walker:add` needs the secret key as before, from your
+environment file. The web app shows "Simulated data" for this walker. Not run against a hosted
+project by the engineer: tested against the local stack by address and token only.
+
+**Do not leave it running.** It uploads about once a second: about 3,100 Edge Function calls an hour
+of running, about 75,000 a day. The free plan's 500,000 calls a month `[assumed]` would be used up
+in under 7 days, leaving none for the real walker. Always pass `--minutes`. The numbers, and what
+the real walker's live uploads use, are in `docs/firmware.md`, "Live uploads: what they cost".
+To remove the simulated walker and its data, delete its row in the dashboard (Table editor,
+`walkers`): everything it sent goes with it.
+
 ## 8. The web app against the hosted project
 
 ```
@@ -102,7 +130,8 @@ npm run web:hosted
 ```
 
 It serves the web app on http://localhost:5174 using `web/.env.hosted.local`. (`npm run web:dev`
-stays on port 5173 and the local stack.) Sign in with the user from step 6.
+stays on port 5173 and the local stack.) Sign in with the user from step 6. The app opens on the
+Live page, which reads once a second while its tab is in view (`docs/web.md`).
 
 Putting the web app on a public address is milestone 8, not this.
 
