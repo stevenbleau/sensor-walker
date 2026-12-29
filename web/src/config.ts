@@ -19,6 +19,12 @@ export const config = {
    * One wheel count is about 50 mm, so plain per-second speed moves in coarse steps. [assumed]
    */
   latestSpeedWindowSeconds: 5,
+  /** Which number leads each view when the URL names none. Steven, 2026-12-28: distance. */
+  defaultMetric: "distance" as "distance" | "speed" | "weight",
+  /** Distance by bucket is a dot matrix up to this many buckets (a week, a year by month); beyond it, the running total alone. [assumed] */
+  dotMatrixMaxBuckets: 12,
+  /** The tallest column of the dot matrix is at most this many dots (and, by the steps used, at least about 8). [assumed] */
+  dotMatrixMaxDots: 12,
   /** A goal's dates default to next week (plan section 8). */
   goalDefault: "next_week" as const,
   /** The recent average shown beside the goal input covers this many days up to today. [assumed] */

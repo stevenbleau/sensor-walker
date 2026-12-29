@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   addDays, clearUserData, distance, duration, expected, expectNumber, expectPeriodNumbers, fullWeeks, lb, manifest, mondayOf,
-  open, showAs, signIn, today, walkerId, withDb,
+  openWeight, showAs, signIn, today, walkerId, withDb,
 } from "../support";
 
 test.beforeAll(() => withDb((d) => clearUserData(d)));
@@ -36,7 +36,7 @@ async function expectPrevious(page: Page, start: string, end: string, label: Reg
 test("Latest: weight, speed and distance of the most recent walk, and the last upload time", async ({ page }) => {
   const lastDay = [...manifest().days].reverse().find((d) => d.walks.length > 0)!;
   const walk = lastDay.walks[lastDay.walks.length - 1];
-  await open(page, "latest");
+  await openWeight(page, "latest");
   const avg = walk.weight_sum_lb / walk.walking_seconds;
   await expectNumber(page, "avg-weight", avg, lb(avg));
   const mph = (walk.distance_mm / walk.walking_seconds) * 3600 / 1_609_344;
@@ -60,7 +60,7 @@ test("Latest: weight, speed and distance of the most recent walk, and the last u
 test("Day: average and peak weight, average speed, distance and active time, by hour", async ({ page }) => {
   const days = manifest().days.filter((d) => d.kind === "normal" && d.date < today()).slice(-3);
   for (const day of [days[0], days[2]]) {
-    await open(page, `day/${day.date}`);
+    await openWeight(page, `day/${day.date}`);
     await expectPeriodNumbers(page, expected(day.date, day.date));
     // Tapping a day lists its walks: start time, length, distance, average weight.
     const rows = page.getByTestId("walks-table").locator("tbody tr");
@@ -78,7 +78,7 @@ test("Day: average and peak weight, average speed, distance and active time, by 
 
 test("Week: the same numbers, each day, and the previous week's average in pounds alongside", async ({ page }) => {
   const [monday] = fullWeeks(1);
-  await open(page, `week/${addDays(monday, 3)}`);
+  await openWeight(page, `week/${addDays(monday, 3)}`);
   await expect(page.getByTestId("period")).toHaveAttribute("data-start", monday);
   const e = expected(monday, addDays(monday, 6));
   await expectPeriodNumbers(page, e);
@@ -91,7 +91,7 @@ test("Week in progress, Month and Month in progress", async ({ page }) => {
   const t = today();
   // This week so far against the same days last week.
   const monday = mondayOf(t);
-  await open(page, "week");
+  await openWeight(page, "week");
   await expect(page.getByTestId("period")).toHaveAttribute("data-start", monday);
   const thisWeek = expected(monday, t);
   if (thisWeek.avg === null) await expect(page.getByTestId("empty-period")).toBeVisible();
@@ -104,7 +104,7 @@ test("Week in progress, Month and Month in progress", async ({ page }) => {
   // Last month, whole, against the month before it.
   const lastMonthEnd = addDays(monthStart(t), -1);
   const lastMonth = { start: monthStart(lastMonthEnd), end: lastMonthEnd };
-  await open(page, `month/${lastMonth.start}`);
+  await openWeight(page, `month/${lastMonth.start}`);
   const e = expected(lastMonth.start, lastMonth.end);
   await expectPeriodNumbers(page, e);
   const before = addDays(lastMonth.start, -1);
@@ -116,7 +116,7 @@ test("Week in progress, Month and Month in progress", async ({ page }) => {
   });
 
   // This month so far against the same days of last month.
-  await open(page, "month");
+  await openWeight(page, "month");
   await expectPeriodNumbers(page, expected(monthStart(t), t));
   if (t < monthEnd(t)) {
     const sameDay = lastMonth.start.slice(0, 8) + String(Math.min(Number(t.slice(8)), Number(lastMonth.end.slice(8)))).padStart(2, "0");
@@ -128,7 +128,7 @@ test("Year: by month, falling along the simulator's line from 124 lb to 106 lb",
   const m = manifest();
   const t = today();
   const year = t.slice(0, 4);
-  await open(page, "year");
+  await openWeight(page, "year");
   await expectPeriodNumbers(page, expected(`${year}-01-01`, t));
   // The previous year's average only when there is data for the same dates.
   const lastYear = String(Number(year) - 1);
@@ -155,21 +155,21 @@ test("Year: by month, falling along the simulator's line from 124 lb to 106 lb",
   // The year the data starts in: a few days at the end of December.
   const firstYear = m.start_date.slice(0, 4);
   if (firstYear !== year) {
-    await open(page, `year/${m.start_date}`);
+    await openWeight(page, `year/${m.start_date}`);
     await expectPeriodNumbers(page, expected(`${firstYear}-01-01`, `${firstYear}-12-31`));
   }
 });
 
 test("Custom range: the default last 30 days", async ({ page }) => {
   const t = today();
-  await open(page, "custom");
+  await openWeight(page, "custom");
   await expect(page.getByTestId("range-start")).toHaveValue(addDays(t, -29));
   await expect(page.getByTestId("range-end")).toHaveValue(t);
   await expectPeriodNumbers(page, expected(addDays(t, -29), t));
 });
 
 test("the chart draws the trend: a teal line, a dark latest dot, and the previous period in grey", async ({ page }) => {
-  await open(page, "year");
+  await openWeight(page, "year");
   await expect(page.getByTestId("chart-series").first()).toBeVisible();
   await expect(page.getByTestId("chart-now")).toHaveCount(1);
   // The line falls from left to right: the first point is higher on screen (smaller y) than the last.
@@ -178,6 +178,6 @@ test("the chart draws the trend: a teal line, a dark latest dot, and the previou
   expect(ys.length).toBeGreaterThanOrEqual(11);
   expect(ys[ys.length - 1].y).toBeGreaterThan(ys[0].y + 40);
   const [monday] = fullWeeks(1);
-  await open(page, `week/${monday}`);
+  await openWeight(page, `week/${monday}`);
   await expect(page.locator("path.chart-compare").first()).toBeVisible();
 });

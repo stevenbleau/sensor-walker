@@ -30,11 +30,11 @@ export function Metric({ value, unit, size = "md", testId, raw, tag }: {
   );
 }
 
-export function Stat({ label, value, unit, testId, raw, note }: { label: string; value: string; unit?: string; testId?: string; raw?: number | null; note?: string }) {
+export function Stat({ label, value, unit, testId, raw, note, tag }: { label: string; value: string; unit?: string; testId?: string; raw?: number | null; note?: string; tag?: string }) {
   return (
     <div className="stat">
       <h3 className="stat-label">{label}</h3>
-      <Metric value={value} unit={unit} size="sm" testId={testId} raw={raw} />
+      <Metric value={value} unit={unit} size="sm" testId={testId} raw={raw} tag={tag} />
       {note && <p className="stat-note">{note}</p>}
     </div>
   );
@@ -64,7 +64,8 @@ export function Pills<T extends string>({ options, value, onChange, label, size 
 
 // ---------------------------------------------------------------- table (the charts' text alternative)
 
-export interface Column { key: string; header: string; numeric?: boolean; wideOnly?: boolean }
+/** `wideOnly`: shown when the card is at least 620 px wide; "wider": at least 700 px. */
+export interface Column { key: string; header: string; numeric?: boolean; wideOnly?: boolean | "wider" }
 export interface Row {
   key: string;
   cells: Record<string, ReactNode>;
@@ -82,7 +83,7 @@ export function DataTable({ caption, columns, rows, testId }: { caption: string;
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={`${c.numeric ? "num" : ""} ${c.wideOnly ? "wide-only" : ""}`}>{c.header}</th>
+              <th key={c.key} scope="col" className={`${c.numeric ? "num" : ""} ${c.wideOnly === "wider" ? "wider-only" : c.wideOnly ? "wide-only" : ""}`}>{c.header}</th>
             ))}
           </tr>
         </thead>
@@ -93,7 +94,7 @@ export function DataTable({ caption, columns, rows, testId }: { caption: string;
                 const content = i === 0 && r.onSelect
                   ? <button type="button" className="row-button" onClick={r.onSelect} aria-label={r.selectLabel} aria-pressed={r.selected}>{r.cells[c.key]}</button>
                   : r.cells[c.key];
-                const cls = `${c.numeric ? "num" : ""} ${c.wideOnly ? "wide-only" : ""}`;
+                const cls = `${c.numeric ? "num" : ""} ${c.wideOnly === "wider" ? "wider-only" : c.wideOnly ? "wide-only" : ""}`;
                 return i === 0
                   ? <th key={c.key} scope="row" className={cls}>{content}</th>
                   : <td key={c.key} className={cls} data-col={c.key}>{content}</td>;

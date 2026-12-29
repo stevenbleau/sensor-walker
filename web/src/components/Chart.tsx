@@ -23,6 +23,10 @@ export interface ChartPoint {
   hollow?: boolean;
   /** Position in bucket units for per-second charts. Default: the middle of its own bucket. */
   x?: number;
+  /** A running total only: nothing was recorded in this bucket. The line stays level, the bucket is shaded, no dot. */
+  noData?: boolean;
+  /** Replaces the value in the point's spoken label. */
+  say?: string;
 }
 
 export interface ChartLine {
@@ -60,6 +64,13 @@ interface Props {
   emptyText?: string;
   /** A value as text with its unit, for labels read by assistive technology. */
   format?: (value: number) => string;
+  /** Start the axis at zero (bars always do). For running totals. */
+  fromZero?: boolean;
+  /** The comparison series as a dashed line with open dots (the "Total so far" chart). */
+  compareDashed?: boolean;
+  /** False keeps the no-data flag on the points but does not shade them (hours: idle hours are the rule). */
+  shadeNoData?: boolean;
+  testId?: string;
 }
 
 const STEPS = [1, 2, 3, 4, 6, 12, 24, 48];
@@ -113,7 +124,7 @@ function segments(xs: number[], ys: (number | null)[], breakOver: number): { pat
 export function Chart({
   points, lines = [], markers = [], nowIndex = null, selectedIndex = null, onSelect, selectVerb = "Select",
   dense = false, span, ticks, ariaLabel, unit = "lb", height = 200, variant = "line", minSpan = 1,
-  emptyText = "no walking recorded", format,
+  emptyText = "no walking recorded", format, fromZero = false, compareDashed = false, shadeNoData = true, testId = "chart",
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const width = Math.max(useWidth(wrap), 240);
@@ -126,7 +137,7 @@ export function Chart({
     if (p.compare !== null && p.compare !== undefined) values.push(p.compare);
   }
   for (const l of lines) values.push(l.value);
-  const scale = niceScale(values, minSpan, bars);
+  const scale = niceScale(values, minSpan, bars || fromZero);
   const yLabels = scale.ticks.map((t, i) => (i === scale.ticks.length - 1 ? `${tickText(t, scale.decimals)} ${unit}` : tickText(t, scale.decimals)));
 
   // The left margin fits the longest axis label (about 6.6 px a character at 12 px).
@@ -160,7 +171,13 @@ export function Chart({
 
   return (
     <div ref={wrap} className="chart">
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={ariaLabel} data-testid="chart" data-variant={variant} data-unit={unit}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={ariaLabel} data-testid={testId} data-variant={variant} data-unit={unit}>
+        <defs>
+          <pattern id="sw-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" className="hatch-ground" />
+            <line x1="0" y1="0" x2="0" y2="6" className="hatch-line" />
+          </pattern>
+        </defs>
         {scale.ticks.map((t, i) => (
           <g key={t}>
             <line x1={M.left} x2={width - M.right} y1={Y(t)} y2={Y(t)} className="chart-grid" />
@@ -172,6 +189,10 @@ export function Chart({
             key={t.at} x={X(t.at)} y={height - 8} className="chart-axis chart-axis-x"
             textAnchor={ticks && i === 0 ? "start" : ticks && i === xTicks.length - 1 ? "end" : "middle"}
           >{t.label}</text>
+        ))}
+
+        {shadeNoData && points.map((p, i) => p.noData && (
+          <rect key={p.key} x={X(i)} y={M.top} width={unitW} height={plotH} className="chart-nodata" data-testid="chart-nodata" />
         ))}
 
         {selectedIndex !== null && points[selectedIndex] && (
@@ -203,14 +224,14 @@ export function Chart({
           );
         })}
 
-        {comp.paths.map((d, i) => <path key={i} d={d} className="chart-compare" />)}
+        {comp.paths.map((d, i) => <path key={i} d={d} className={compareDashed ? "chart-compare chart-compare-dashed" : "chart-compare"} />)}
         {showDots && points.map((p, i) => p.compare !== null && p.compare !== undefined && (
-          <circle key={p.key} cx={xs[i]} cy={Y(p.compare)} r={r - 0.5} className="chart-compare-dot" />
+          <circle key={p.key} cx={xs[i]} cy={Y(p.compare)} r={r - 0.5} className={compareDashed ? "chart-compare-dot chart-compare-dot-open" : "chart-compare-dot"} />
         ))}
 
         {main.paths.map((d, i) => <path key={i} d={d} className="chart-series" data-testid="chart-series" />)}
         {!showDots && main.lone.map((i) => <circle key={i} cx={xs[i]} cy={Y(points[i].value as number)} r={1.5} className="chart-dot" />)}
-        {showDots && points.map((p, i) => p.value !== null && i !== nowIndex && (
+        {showDots && points.map((p, i) => p.value !== null && i !== nowIndex && !p.noData && (
           <circle key={p.key} cx={xs[i]} cy={Y(p.value)} r={r} className={p.hollow ? "chart-dot chart-dot-hollow" : "chart-dot"} data-testid="chart-dot" />
         ))}
         {!bars && nowIndex !== null && points[nowIndex] && points[nowIndex].value !== null && (
@@ -221,8 +242,8 @@ export function Chart({
           <rect
             key={p.key} x={X(i)} y={0} width={unitW} height={height - 4} className="chart-hit" rx={6}
             role="button" tabIndex={0} aria-pressed={i === selectedIndex}
-            data-key={p.key} data-value={p.value ?? ""} data-compare={p.compare ?? ""} data-seconds={p.seconds ?? ""}
-            aria-label={`${p.longLabel}: ${p.value === null ? emptyText : say(p.value)}. ${selectVerb}.`}
+            data-key={p.key} data-value={p.value ?? ""} data-compare={p.compare ?? ""} data-seconds={p.seconds ?? ""} data-nodata={p.noData ? "true" : undefined}
+            aria-label={`${p.longLabel}: ${p.say ?? (p.value === null ? emptyText : say(p.value))}. ${selectVerb}.`}
             onClick={() => onSelect(i)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(i); } }}
           />
@@ -232,7 +253,7 @@ export function Chart({
   );
 }
 
-export type Swatch = "series" | "compare" | "goal" | "baseline" | "now" | "hollow" | "marker" | "bar" | "bar-compare" | "bar-now";
+export type Swatch = "series" | "compare" | "compare-dashed" | "goal" | "baseline" | "now" | "hollow" | "marker" | "bar" | "bar-compare" | "bar-now" | "dot" | "dot-compare" | "nodata";
 
 export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }) {
   return (
@@ -242,6 +263,10 @@ export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }
           <svg width="22" height="12" aria-hidden="true" focusable="false">
             {it.swatch === "series" && <line x1="1" x2="21" y1="6" y2="6" className="chart-series" />}
             {it.swatch === "compare" && <line x1="1" x2="21" y1="6" y2="6" className="chart-compare" />}
+            {it.swatch === "compare-dashed" && <line x1="1" x2="21" y1="6" y2="6" className="chart-compare chart-compare-dashed" />}
+            {it.swatch === "dot" && <circle cx="11" cy="6" r="4.5" className="matrix-dot" />}
+            {it.swatch === "dot-compare" && <circle cx="11" cy="6" r="4.5" className="matrix-dot-compare" />}
+            {it.swatch === "nodata" && <rect x="5" y="0" width="12" height="12" rx="3" className="chart-nodata" />}
             {it.swatch === "goal" && <line x1="1" x2="21" y1="6" y2="6" className="chart-line-goal" />}
             {it.swatch === "baseline" && <line x1="1" x2="21" y1="6" y2="6" className="chart-line-baseline" />}
             {it.swatch === "marker" && <line x1="11" x2="11" y1="0" y2="12" className="chart-marker" />}

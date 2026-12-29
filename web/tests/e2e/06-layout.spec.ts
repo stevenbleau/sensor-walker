@@ -170,7 +170,7 @@ test("the sign-in page fits too", async ({ page }) => {
 
 test("the layout for this size: tab bar on a phone, sidebar and columns on a wide screen", async ({ page }) => {
   await signIn(page);
-  await open(page, `week/${fullWeeks(1)[0]}`);
+  await open(page, `week/${fullWeeks(1)[0]}?m=weight`);
   const box = async (selector: string) => page.locator(selector).first().boundingBox();
   if (isWide()) {
     await expect(page.locator(".sidebar")).toBeVisible();
@@ -192,7 +192,7 @@ test("the layout for this size: tab bar on a phone, sidebar and columns on a wid
         .map((p) => p.getBoundingClientRect().width / parseFloat(getComputedStyle(p).fontSize))));
       expect(longest, route).toBeLessThanOrEqual(60);
     }
-    await open(page, `week/${fullWeeks(1)[0]}`);
+    await open(page, `week/${fullWeeks(1)[0]}?m=weight`);
     // The chart is given the room: wider than on a phone, and wider than it is tall.
     const chart = (await box("[data-testid=chart-card] svg"))!;
     expect(chart.width).toBeGreaterThan(500);

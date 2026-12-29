@@ -4,7 +4,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import {
-  addDays, clearUserData, emptyWeek, expected, fullWeeks, insertGoal, lb, manifest, mondayOf, open, settled, signIn, today,
+  addDays, clearUserData, emptyWeek, expected, fullWeeks, insertGoal, lb, manifest, mondayOf, openWeight, settled, signIn, today,
   walkerId, withDb,
 } from "../support";
 
@@ -18,7 +18,7 @@ const item = (page: Page, id: string) => page.locator(`[data-testid=goal-item][d
 test("setting a goal: next week by default, direction required, recent average beside the input, no suggested target", async ({ page }) => {
   const t = today();
   await signIn(page);
-  await open(page, "goals");
+  await openWeight(page, "goals");
   await expect(page.getByTestId("no-current-goal")).toBeVisible();
 
   // Dates default to next week (Monday to Sunday after this one).
@@ -68,7 +68,7 @@ for (const direction of ["at_or_under", "at_least"] as const) {
     const target = Math.round(soFar.avg as number) + (direction === "at_or_under" ? 3 : -3);
 
     await signIn(page);
-    await open(page, "goals");
+    await openWeight(page, "goals");
     await page.getByTestId("goal-target").fill(String(target));
     await page.getByTestId(`goal-direction-${direction}`).check();
     await page.getByTestId("goal-start").fill(range.start);
@@ -88,7 +88,7 @@ for (const direction of ["at_or_under", "at_least"] as const) {
     expect(stored.result).toBeNull();
 
     // The same sentence on the Trends page, and the goal line on the chart for its dates only.
-    await open(page, "week");
+    await openWeight(page, "week");
     await expect(page.getByTestId("goals-card").getByTestId("goal-text")).toHaveText(`${lb(soFar.avg as number)} lb so far, goal: ${phrase}.`);
   });
 }
@@ -110,7 +110,7 @@ test("at the end: the final average and met or not met, in both directions, reco
   });
 
   await signIn(page);
-  await open(page, "goals");
+  await openWeight(page, "goals");
   for (const [i, c] of cases.entries()) {
     const goal = item(page, ids[i]);
     await expect(goal).toHaveAttribute("data-recorded", "yes"); // the stored result is what is shown
@@ -145,7 +145,7 @@ test("with too little walking: said so instead of met or not met", async ({ page
   const minutes = Math.floor(q.walkingSeconds / 60);
 
   await signIn(page);
-  await open(page, "goals");
+  await openWeight(page, "goals");
   await expect(item(page, quietId)).toHaveAttribute("data-recorded", "yes");
   await expect(item(page, quietId)).toHaveAttribute("data-result", "not_enough_walking");
   await expect(item(page, quietId).getByTestId("goal-text")).toHaveText(
@@ -167,7 +167,7 @@ test("mid-period with too little walking so far: the pounds, with the minutes th
   await withDb((d) => insertGoal(d, { start: quiet.date, end: addDays(quiet.date, 6), target: 100, direction: "at_least" }));
   await page.clock.setFixedTime(new Date(noon));
   await signIn(page);
-  await open(page, "goals");
+  await openWeight(page, "goals");
   const q = expected(quiet.date, quiet.date);
   const minutes = Math.floor(q.walkingSeconds / 60);
   await expect(page.getByTestId("current-goals").getByTestId("goal-text")).toHaveText(
@@ -182,7 +182,7 @@ test("the goal is a line on the chart for its dates only", async ({ page }) => {
   await signIn(page);
 
   // On the month chart the line starts at the goal's first day and ends after its last day.
-  await open(page, `month/${monday}`);
+  await openWeight(page, `month/${monday}`);
   const line = page.getByTestId("chart-goal-line");
   await expect(line).toHaveCount(1);
   const geometry = await page.evaluate(() => {
@@ -199,14 +199,14 @@ test("the goal is a line on the chart for its dates only", async ({ page }) => {
   await expect(page.getByTestId("chart-card").locator(".legend")).toContainText(`Goal: ${target} lb or under`);
 
   // Its own week: the line spans the chart. The week before: no line at all.
-  await open(page, `week/${monday}`);
+  await openWeight(page, `week/${monday}`);
   await expect(page.getByTestId("chart-goal-line")).toHaveCount(1);
-  await open(page, `week/${addDays(monday, -7)}`);
+  await openWeight(page, `week/${addDays(monday, -7)}`);
   await expect(page.getByTestId("chart-goal-line")).toHaveCount(0);
   await expect(page.getByTestId("goals-card")).toHaveCount(0);
 
   // The table says the same in words.
-  await open(page, `week/${monday}`);
+  await openWeight(page, `week/${monday}`);
   await page.getByTestId("display-switch").getByRole("button", { name: "Table" }).click();
   await expect(page.getByTestId("reference")).toContainText(`${target} lb or under`);
   await page.getByTestId("display-switch").getByRole("button", { name: "Chart" }).click();

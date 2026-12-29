@@ -124,6 +124,17 @@ export async function signIn(page: Page, who: { email: string; password: string 
   await expect(page.locator(".shell, [data-testid=no-walker]").first()).toBeVisible();
 }
 
+/** Distance leads by default and is left out of the URL; Speed and Weight are named in it. */
+export const withM = (route: string, metric: string) => (metric === "distance" ? route : `${route}${route.includes("?") ? "&" : "?"}m=${metric}`);
+
+/** Opens a Trends route with Weight chosen: the milestone 3 weight checks run against the Weight view. */
+export async function openWeight(page: Page, route: string) {
+  await open(page, /^(latest|day|week|month|year|custom)/.test(route) ? withM(route, "weight") : route);
+}
+
+/** Words the app must never use (plan section 8: no better or worse; Steven: no winning or losing). */
+export const JUDGING = /\b(better|worse|ahead|behind|passed|beat|beats|beaten|lead|leads|leading|won|win|lost|lose)\b/i;
+
 export async function open(page: Page, route: string) {
   await page.goto(`./#/${route}`);
   await settled(page);

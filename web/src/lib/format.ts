@@ -86,6 +86,22 @@ export function differenceText(now: number, before: number): string {
   return `${shown} lb ${diff > 0 ? "more" : "less"}${pct}`;
 }
 
+/** A difference in distance, in the unit its own size picks: "660 ft more", "0.42 mi less", or the same. */
+export function distanceDifference(nowMm: number, beforeMm: number): { text: string; same: boolean } {
+  const diff = nowMm - beforeMm;
+  const d = fmtDistance(Math.abs(diff));
+  if (Number(d.value.replace(/,/g, "")) === 0) return { text: "The same", same: true };
+  return { text: `${d.value} ${d.unit} ${diff > 0 ? "more" : "less"}`, same: false };
+}
+
+/** A difference in speed, in mph. Neutral wording, as for pounds. */
+export function speedDifference(nowMmPerS: number, beforeMmPerS: number): { text: string; same: boolean } {
+  const diff = mmPerSToMph(nowMmPerS) - mmPerSToMph(beforeMmPerS);
+  const shown = Math.abs(diff).toFixed(config.speedDecimals);
+  if (Number(shown) === 0) return { text: "The same", same: true };
+  return { text: `${shown} mph ${diff > 0 ? "more" : "less"}`, same: false };
+}
+
 // ---------------------------------------------------------------- dates
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -192,6 +208,12 @@ export function previousLabel(kind: "week" | "month" | "year", range: Range, pre
   if (kind === "week") return `Week before (${fmtRange(previous, false)})`;
   if (kind === "month") return `Month before (${fmtMonth(previous.start)})`;
   return `Year before (${parts(previous.start).year})`;
+}
+
+/** The previous period inside a sentence: "the same days last week", "last month", "the year before". */
+export function previousPhrase(kind: "week" | "month" | "year", range: Range, partial: boolean, today: DateStr): string {
+  if (partial) return kind === "year" ? "the same dates last year" : `the same days last ${kind}`;
+  return relativeName(kind, range, today) === NAMES[kind][0] ? `last ${kind}` : `the ${kind} before`;
 }
 
 // ---------------------------------------------------------------- chart points

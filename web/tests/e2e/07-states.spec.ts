@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 import {
   addDays, clearUserData, ensureSecondUser, ensureUnlinkedUser, expected, fullWeeks, lb, manifest, open, removeSecondUser,
-  removeUnlinkedUser, setLastSeen, settled, showAs, signIn, simLogin, today, walkerId, withDb,
+  removeUnlinkedUser, setLastSeen, settled, showAs, signIn, simLogin, today, withM, walkerId, withDb,
 } from "../support";
 
 let originalLastSeen: unknown;
@@ -118,8 +118,8 @@ test("pounds lead, the note about the back legs, a table for every chart, no lef
   await signIn(page);
   const t = today();
   for (const route of ["latest", `day/${addDays(t, -1)}`, `week/${fullWeeks(1)[0]}`, "month", "year", "custom"]) {
-    await open(page, route);
-    // The average in pounds is the first number in the page.
+    await open(page, withM(route, "weight"));
+    // With Weight chosen, the average in pounds is the first number in the page.
     const first = page.locator("main .metric-value").first();
     await expect(first, route).toHaveAttribute("data-testid", "avg-weight");
     await expect(page.locator("main .metric-unit").first(), route).toHaveText("lb");
@@ -162,7 +162,7 @@ test("tapping a day lists that day's walks", async ({ page }) => {
   const day = manifest().days.find((d) => d.date >= monday && d.walks.length >= 2)!;
   const index = (Date.parse(day.date) - Date.parse(monday)) / 86_400_000;
   await signIn(page);
-  await open(page, `week/${monday}`);
+  await open(page, `week/${monday}?m=weight`);
   await page.locator(".chart-hit").nth(index).click();
   const e = expected(day.date, day.date);
   await expect(page.getByTestId("readout")).toContainText(`${lb(e.avg as number)} lb`);
@@ -262,7 +262,7 @@ test("a baseline is optional: set by hand, drawn as its own labeled line, switch
   await expect(page.getByTestId("baseline-toggle")).toBeChecked();
 
   // On the charts: its own line at its average, named in the legend and in the table.
-  await open(page, "month");
+  await open(page, "month?m=weight");
   await expect(page.getByTestId("chart-baseline-line")).toHaveCount(1);
   await expect(page.getByTestId("chart-card").locator(".legend")).toContainText(`Baseline “First week”: ${lb(e.avg as number)} lb`);
   await showAs(page, "Table");
@@ -273,7 +273,7 @@ test("a baseline is optional: set by hand, drawn as its own labeled line, switch
   await open(page, "walker");
   await page.getByTestId("baseline-toggle").click(); // saved first, then shown unchecked
   await expect(page.getByTestId("baseline-toggle")).not.toBeChecked();
-  await open(page, "month");
+  await open(page, "month?m=weight");
   await expect(page.getByTestId("chart-baseline-line")).toHaveCount(0);
   expect(await page.locator("main").innerText()).not.toMatch(/First week/);
 

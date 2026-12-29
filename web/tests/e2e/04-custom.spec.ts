@@ -2,7 +2,7 @@
 // The sums are worked out here, in the test, from the manifest's per-day numbers.
 
 import { expect, test } from "@playwright/test";
-import { addDays, clearUserData, emptyWeek, expectNumber, expectPeriodNumbers, expected, lb, manifest, open, signIn, today, withDb } from "../support";
+import { addDays, clearUserData, emptyWeek, expectNumber, expectPeriodNumbers, expected, lb, manifest, openWeight, signIn, today, withDb } from "../support";
 
 test.beforeAll(() => withDb((d) => clearUserData(d)));
 
@@ -40,7 +40,7 @@ test("several ranges, including one across quiet and missing days", async ({ pag
 
   await signIn(page);
   for (const [name, start, end] of ranges) {
-    await open(page, `custom/${start}/${end}`);
+    await openWeight(page, `custom/${start}/${end}`);
     const hand = byHand(start, end);
     await expectNumber(page, "avg-weight", hand.avg, lb(hand.avg));
     // A plain mean of the daily averages would be a different number: check it is not what is shown.
@@ -58,7 +58,7 @@ test("the dates are typed into the date pickers, and the route survives a reload
   const start = addDays(t, -40);
   const end = addDays(t, -20);
   await signIn(page);
-  await open(page, "custom");
+  await openWeight(page, "custom");
   await page.getByTestId("range-start").fill(start);
   await page.getByTestId("range-end").fill(end);
   const hand = byHand(start, end);
@@ -74,7 +74,7 @@ test("two ranges side by side, in pounds", async ({ page }) => {
   const a = { start: addDays(t, -20), end: addDays(t, -7) };
   const b = { start: addDays(t, -300), end: addDays(t, -287) };
   await signIn(page);
-  await open(page, `custom/${a.start}/${a.end}`);
+  await openWeight(page, `custom/${a.start}/${a.end}`);
   await page.getByTestId("compare-add").click();
   // It starts on the range just before; then the second range is typed in.
   await expect(page.getByTestId("compare-end")).toHaveValue(addDays(a.start, -1));
@@ -95,7 +95,7 @@ test("two ranges side by side, in pounds", async ({ page }) => {
 
   // Against a range with no data: said plainly, no zero.
   const gap = emptyWeek();
-  await open(page, `custom/${a.start}/${a.end}?b=${gap}_${addDays(gap, 6)}`);
+  await openWeight(page, `custom/${a.start}/${a.end}?b=${gap}_${addDays(gap, 6)}`);
   await expect(page.getByTestId("compare-empty")).toHaveText("No walking recorded");
   await expect(page.getByTestId("difference")).toHaveCount(0);
   await page.getByTestId("compare-remove").click();

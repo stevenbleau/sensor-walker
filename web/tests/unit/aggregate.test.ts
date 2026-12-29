@@ -2,11 +2,11 @@
 
 import { describe, expect, test } from "vitest";
 import {
-  avgSpeedMmPerS, avgWeightLb, buildDayView, buildPeriodView, byDay, byHour, byMonth, byWalkMinute, dateSegment, distanceMmOrGap, goalProgress,
-  neededRange, overlappingGoals, rangeTotals, rollingSpeedMmPerS, secondPoints, sumTotals, toTotals,
+  avgSpeedMmPerS, avgWeightLb, buildDayView, buildPeriodView, byDay, byHour, byMonth, byWalkMinute, dateSegment, distanceMmOrGap, dotCount, dotStep, goalProgress,
+  neededRange, overlappingGoals, rangeTotals, rollingSpeedMmPerS, runningTotals, secondPoints, sumTotals, toTotals,
   type DailyRow, type Goal, type MinuteRow,
 } from "../../src/lib/aggregate";
-import { distanceIn, distanceTextIn, distanceUnitFor } from "../../src/lib/format";
+import { distanceDifference, distanceIn, distanceTextIn, distanceUnitFor, previousPhrase, speedDifference } from "../../src/lib/format";
 import { comparison, customBucketKind, nextWeek, periodOf, shiftPeriod } from "../../src/lib/periods";
 import { dayEndUtc, dayStartUtc, hourSlots, localDate } from "../../src/lib/tz";
 
@@ -355,5 +355,67 @@ describe("speed and distance for the charts", () => {
     expect(distanceTextIn(304.8 * 1234, "ft")).toBe("1,234 ft");
     expect(distanceTextIn(304.8 * 528, "mi")).toBe("0.10 mi"); // a short day on a chart in miles keeps the chart's unit
     expect(distanceTextIn(0, "mi")).toBe("0.00 mi");
+  });
+});
+
+describe("distance as the headline: running total, dots and neutral words", () => {
+  test("the running total adds each day's distance; a missing day adds nothing and is flagged; later days have none", () => {
+    // Mon 1000 s, Tue missing, Wed used but not rolled, Thu 200 s; today is Thursday. 500 mm a walking second.
+    const rows = [day("2026-12-21", 1000, 110), day("2026-12-23", 0, 110, { active_seconds: 40, distance_mm: 0, peak_weight_lb: null }), day("2026-12-24", 200, 110)];
+    const buckets = byDay(rows, { start: "2026-12-21", end: "2026-12-27" }, ENOUGH);
+    expect(runningTotals(buckets, "2026-12-24")).toEqual([
+      { totalMm: 500_000, noData: false },
+      { totalMm: 500_000, noData: true },   // missing: level, and marked
+      { totalMm: 500_000, noData: false },  // used, no rolling: data, a real zero added
+      { totalMm: 600_000, noData: false },
+      { totalMm: null, noData: false }, { totalMm: null, noData: false }, { totalMm: null, noData: false },
+    ]);
+    // A period that starts with missing days starts level at nothing, flagged, not at a measured zero.
+    expect(runningTotals(byDay(rows, { start: "2026-12-19", end: "2026-12-21" }, ENOUGH), "2026-12-24")).toEqual([
+      { totalMm: 0, noData: true }, { totalMm: 0, noData: true }, { totalMm: 500_000, noData: false },
+    ]);
+  });
+
+  test("hours of today that have not started have no total", () => {
+    const rows = [minute("2026-12-21T15:00:00Z", 60, 100)]; // 9 am in Chicago
+    const buckets = byHour(rows, "2026-12-21", ZONE, ENOUGH);
+    const noon = Date.parse("2026-12-21T18:30:00Z");
+    const run = runningTotals(buckets, "2026-12-21", noon);
+    expect(run[8]).toEqual({ totalMm: 0, noData: true });
+    expect(run[9]).toEqual({ totalMm: 24_000, noData: false });
+    expect(run[12]).toEqual({ totalMm: 24_000, noData: true });
+    expect(run[13]).toEqual({ totalMm: null, noData: false });
+  });
+
+  test("the dot size puts the tallest column at 8 to 12 dots, in round steps", () => {
+    expect(dotStep(0.92, 0.01, 12)).toBe(0.08);   // 0.92 mi: 11.5 -> 12 dots of 0.08
+    expect(dotStep(1.11, 0.01, 12)).toBe(0.1);    // 11 dots of 0.1 mi
+    expect(dotStep(2.4, 0.01, 12)).toBe(0.2);
+    expect(dotStep(640, 1, 12)).toBe(60);         // feet
+    expect(dotStep(7, 1, 12)).toBe(1);            // never under a foot
+    expect(dotStep(0, 0.01, 12)).toBe(0.01);
+    for (const largest of [0.13, 0.19, 0.5, 0.77, 1, 1.3, 2.9, 3.76, 14, 37, 120, 950, 4321]) {
+      const dots = Math.round(largest / dotStep(largest, 0.001, 12));
+      expect(dots, String(largest)).toBeGreaterThanOrEqual(8);
+      expect(dots, String(largest)).toBeLessThanOrEqual(12);
+    }
+    expect(dotCount(null, 0.1)).toBe(0);
+    expect(dotCount(0, 0.1)).toBe(0);
+    expect(dotCount(0.02, 0.1)).toBe(1);  // any distance shows at least one dot
+    expect(dotCount(0.56, 0.1)).toBe(6);
+  });
+
+  test("differences are plain: more, less or the same, in the unit their own size picks", () => {
+    const ft = 304.8;
+    expect(distanceDifference(3000 * ft, 2340 * ft)).toEqual({ text: "660 ft more", same: false });
+    expect(distanceDifference(1000 * ft, 5280 * ft)).toEqual({ text: "0.81 mi less", same: false });
+    expect(distanceDifference(1000 * ft, 1000.2 * ft)).toEqual({ text: "The same", same: true });
+    expect(speedDifference(700, 650)).toEqual({ text: "0.1 mph more", same: false });
+    expect(speedDifference(700, 701)).toEqual({ text: "The same", same: true });
+    const week = { start: "2026-12-21", end: "2026-12-27" };
+    expect(previousPhrase("week", week, true, "2026-12-23")).toBe("the same days last week");
+    expect(previousPhrase("week", week, false, "2026-12-27")).toBe("last week");
+    expect(previousPhrase("week", { start: "2026-12-07", end: "2026-12-13" }, false, "2026-12-23")).toBe("the week before");
+    expect(previousPhrase("year", { start: "2026-01-01", end: "2026-12-31" }, true, "2026-12-23")).toBe("the same dates last year");
   });
 });

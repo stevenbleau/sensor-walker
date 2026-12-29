@@ -164,6 +164,12 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .hero-line { font-size: 17px; line-height: 24px; }
 .hero-diff { font-size: 13px; line-height: 18px; color: var(--color-text-muted); }
 .hero-note { font-size: 13px; line-height: 18px; color: var(--color-text-muted); padding-top: 8px; border-top: 1px solid var(--color-divider); margin-top: 4px; }
+/* Distance or speed as the headline: the Telo headline card (Metric/LG 48 bold, a light unit, one
+   sentence, small secondary text). Pounds as the headline keep the sizes above. */
+.period[data-metric="distance"] .hero .metric-xl, .period[data-metric="speed"] .hero .metric-xl { gap: 8px; margin-top: 0; }
+.period[data-metric="distance"] .hero .metric-xl .metric-value, .period[data-metric="speed"] .hero .metric-xl .metric-value { font-size: 48px; line-height: 48px; letter-spacing: -1.44px; }
+.period[data-metric="distance"] .hero .metric-xl .metric-unit, .period[data-metric="speed"] .hero .metric-xl .metric-unit { font-size: 20px; line-height: 24px; letter-spacing: -0.2px; }
+.period[data-metric="distance"] .hero-line, .period[data-metric="speed"] .hero-line { font-size: 15px; line-height: 24px; }
 .sidebyside { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .sidebyside > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sidebyside > div + div { border-left: 1px solid var(--color-divider); padding-left: 16px; }
@@ -178,6 +184,8 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .stat:nth-child(n + 3) { border-top: 1px solid var(--color-divider); }
 .stat-label { font-weight: 400; font-size: 13px; line-height: 16px; color: var(--color-text-muted); }
 .stat-note { font-size: 13px; line-height: 16px; color: var(--color-text-muted); }
+.stats-note { grid-column: 1 / -1; padding: 10px 0 8px; border-top: 1px solid var(--color-divider); font-size: 13px; line-height: 18px; color: var(--color-text-muted); }
+.stat .metric-tag { margin-left: 0; }
 .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .side:empty { display: none; }
 
@@ -199,6 +207,16 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .chart-bar { fill: var(--color-accent); }
 .chart-bar-now { fill: var(--color-text); }
 .chart-bar-compare { fill: var(--color-neutral-400); }
+.chart-compare-dashed { stroke-dasharray: 5 4; }
+.chart-compare-dot-open { fill: var(--color-surface); stroke: var(--color-neutral-400); stroke-width: 1.5; }
+.chart-nodata { fill: url(#sw-hatch); }
+.hatch-ground { fill: rgba(43, 43, 43, 0.03); }
+.hatch-line { stroke: rgba(43, 43, 43, 0.16); stroke-width: 2; }
+.matrix-track { fill: var(--color-neutral-100); }
+.matrix-dot { fill: var(--color-accent); }
+.matrix-dot-compare { fill: var(--color-neutral-400); }
+.matrix-dot-now { fill: var(--color-text); }
+.matrix-label-now { fill: var(--color-text); font-weight: 700; }
 .chart-selected { fill: rgba(43, 43, 43, 0.06); }
 .chart-hit { fill: transparent; cursor: pointer; }
 .chart-hit:focus-visible { outline: 2px solid var(--color-text); outline-offset: -2px; }
@@ -207,6 +225,28 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .readout strong { color: var(--color-text); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .legend li { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; line-height: 16px; color: var(--color-text-muted); }
+
+/* Distance: the dot matrix and the running total. On a narrow card with both, only the dots show. */
+.visuals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.visual { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.visual-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; line-height: 16px; color: var(--color-text-muted); }
+.visual-head > span:first-child { color: var(--color-text); font-weight: 500; }
+.visuals-two .visual-total { display: none; }
+
+/* The list under the chart (Telo "Day by day"): the bucket, its distance over the previous
+   period's, and the difference in plain words. Nothing is colored or weighted by direction. */
+.list-card { gap: 4px; }
+.bucket-rows { display: flex; flex-direction: column; }
+.bucket-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--color-divider); }
+.bucket-row:first-child { border-top: 0; }
+.bucket-row { position: relative; }
+.bucket-row.is-selected::before { content: ""; position: absolute; left: -12px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--color-text); }
+.bucket-name { font-weight: 500; font-size: 15px; line-height: 24px; white-space: nowrap; }
+.bucket-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bucket-value { font-size: 15px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.bucket-none { color: var(--color-text-muted); }
+.bucket-before, .bucket-diff { font-size: 13px; line-height: 16px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.bucket-diff { text-align: right; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- tables */
 
@@ -220,7 +260,7 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .table tr.is-now > :first-child { padding-left: 12px; }
 .table tr.is-now > :last-child { padding-right: 12px; }
 .table .num { text-align: right; white-space: nowrap; }
-.table .wide-only { display: none; }
+.table .wide-only, .table .wider-only { display: none; }
 .table tr.is-now > * { background: var(--color-accent-tint); border-top-color: transparent; }
 .table tr.is-now + tr > * { border-top-color: transparent; }
 .table tr.is-now > :first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
@@ -236,6 +276,13 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 /* The table's extra columns (the two metrics not chosen, and the peak) appear when the card itself
    is wide enough for them, whatever the window size. */
 .chart-card { container-type: inline-size; }
+@container (min-width: 560px) {
+  .visuals-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+  .visuals-two .visual-total { display: flex; }
+}
+@container (min-width: 700px) {
+  .table .wider-only { display: table-cell; }
+}
 @container (min-width: 620px) {
   .table .wide-only { display: table-cell; }
   .table th, .table td { padding: 14px 10px; font-size: 15px; }
@@ -331,6 +378,10 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
   .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
   .hero .metric-xl .metric-value { font-size: 80px; line-height: 80px; letter-spacing: -2.8px; }
   .hero .metric-xl .metric-unit { font-size: 32px; line-height: 36px; }
+  .period[data-metric="distance"] .hero .metric-xl .metric-value, .period[data-metric="speed"] .hero .metric-xl .metric-value { font-size: 64px; line-height: 64px; letter-spacing: -2.2px; }
+  .period[data-metric="distance"] .hero .metric-xl .metric-unit, .period[data-metric="speed"] .hero .metric-xl .metric-unit { font-size: 28px; line-height: 32px; }
+  .stats-note { padding: 10px 0 8px; }
+  .bucket-row { grid-template-columns: 140px minmax(0, 1fr) auto; }
   .sidebyside .metric-lg .metric-value { font-size: 52px; line-height: 56px; letter-spacing: -1.6px; }
 
   .goals-layout, .walker-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
@@ -369,7 +420,9 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
   .stats .stat:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--color-divider); }
   .stats .stat:nth-child(n + 3) { border-top: 1px solid var(--color-divider); }
   .chart-card { grid-column: 1 / 5; grid-row: 2; }
-  .side { grid-column: 5; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; }
+  .list-card { grid-column: 1 / 5; grid-row: 3; }
+  /* The side cards stay in view while a long list scrolls, so a tapped day's walks are always beside it. */
+  .side { grid-column: 5; grid-row: 2 / span 2; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: 16px; }
   .hero .metric-xl .metric-value { font-size: 88px; line-height: 84px; letter-spacing: -3.2px; }
   .hero .metric-xl .metric-unit { font-size: 36px; line-height: 36px; }
   .hero-note { margin-top: auto; }

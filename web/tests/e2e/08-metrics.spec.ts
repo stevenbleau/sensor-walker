@@ -1,7 +1,9 @@
-// Milestone 3 addition (Steven): the metric switch on every chart. Weight, Speed, Distance.
+// Milestone 3 additions (Steven): the metric switch on every view. Distance (the default), Speed, Weight.
+// The headline card and the chart follow the choice.
 // Acceptance checks covered here:
-//   1. Speed and distance charts show the simulator's known numbers: for each view, the plotted
-//      values and the sentence under the chart equal the manifest's sums for that period.
+//   1. Speed and distance show the simulator's known numbers: for each view, the plotted values
+//      (speed line, distance dots, running total) and the headline card's figures equal the
+//      manifest's sums for that period.
 //   2. A missing day is a gap on all three metrics; a quiet day shows its real small values.
 //   3. The goal and baseline lines appear only on Weight.
 // Also: the switch is keyboard reachable, has a text alternative, and the choice stays in the URL.
@@ -9,7 +11,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import {
-  addDays, clearUserData, expected, fullWeeks, insertGoal, manifest, mondayOf, open, showAs, signIn, today, walkerId, withDb,
+  addDays, clearUserData, distance, expected, fullWeeks, insertGoal, JUDGING, manifest, mondayOf, open, showAs, signIn, today, walkerId, withDb, withM,
   type Expected, type ManifestDay,
 } from "../support";
 
@@ -21,7 +23,6 @@ const MM_PER_MILE = 1_609_344;
 const MM_PER_FOOT = 304.8;
 const monthStart = (d: string) => d.slice(0, 8) + "01";
 const monthEnd = (d: string) => addDays(monthStart(addDays(monthStart(d), 32)), -1);
-const withM = (route: string, metric: string) => (metric === "weight" ? route : `${route}${route.includes("?") ? "&" : "?"}m=${metric}`);
 
 /** distance / walking seconds, in mph. Sums first. */
 const mph = (mm: number, seconds: number) => (mm / seconds) * 3600 / MM_PER_MILE;
@@ -36,44 +37,47 @@ function distanceIn(mm: number, unit: string): string {
   return unit === "ft" ? `${Math.round(v).toLocaleString("en-US")} ft` : `${v.toFixed(v < 10 ? 2 : 1)} mi`;
 }
 
-interface Plotted { value: number | null; compare: number | null; seconds: number }
-async function plotted(page: Page): Promise<{ unit: string; variant: string; points: Plotted[] }> {
-  const svg = page.getByTestId("chart");
-  const points = await page.locator("rect.chart-hit").evaluateAll((els) => els.map((el) => {
+interface Plotted { value: number | null; compare: number | null; seconds: number; noData: boolean; dots: number | null }
+async function plotted(page: Page, testId = "chart"): Promise<{ unit: string; variant: string; step: number; points: Plotted[] }> {
+  const svg = page.getByTestId(testId);
+  const points = await svg.locator("rect.chart-hit").evaluateAll((els) => els.map((el) => {
     const n = (name: string) => { const v = el.getAttribute(name); return v === null || v === "" ? null : Number(v); };
-    return { value: n("data-value"), compare: n("data-compare"), seconds: n("data-seconds") ?? 0 };
+    return { value: n("data-value"), compare: n("data-compare"), seconds: n("data-seconds") ?? 0, noData: el.getAttribute("data-nodata") === "true", dots: n("data-dots") };
   }));
-  return { unit: (await svg.getAttribute("data-unit")) as string, variant: (await svg.getAttribute("data-variant")) as string, points };
+  return { unit: (await svg.getAttribute("data-unit")) as string, variant: (await svg.getAttribute("data-variant")) as string, step: Number(await svg.getAttribute("data-step")), points };
 }
 
-/** The sentence under the chart: this period's figure and, when given, the previous period's. */
+/** The headline card: this period's figure and, when given, the previous period's, in the headline's unit. */
 async function expectSentence(page: Page, metric: "speed" | "distance", now: Expected, before: Expected | null) {
-  const line = page.getByTestId("metric-line");
-  const current = line.getByTestId("metric-current");
-  const previous = line.getByTestId("metric-previous");
+  const hero = page.getByTestId("hero");
+  const current = hero.getByTestId(`stat-${metric}`);
+  const previous = hero.getByTestId(`previous-${metric}`);
   const beforeShown = before !== null && (metric === "speed" ? before.walkingSeconds > 0 : hasData(before));
   if (metric === "speed") {
     const v = mph(now.distanceMm, now.walkingSeconds);
-    await expect(current).toHaveText(`${v.toFixed(1)}\u00a0mph`);
+    await expect(current).toHaveText(v.toFixed(1));
     near(Number(await current.getAttribute("data-value")), v, "speed now");
-    await expect(line).toContainText("average speed");
+    await expect(hero.locator(".kicker")).toContainText(/average speed/i);
     if (beforeShown) {
       const p = mph(before!.distanceMm, before!.walkingSeconds);
-      await expect(previous).toHaveText(`${p.toFixed(1)}\u00a0mph`);
+      await expect(previous).toHaveText(new RegExp(`^${p.toFixed(1)}(\\smph)?$`)); // side by side, the unit sits beside the number
       near(Number(await previous.getAttribute("data-value")), p, "speed before");
     }
   } else {
-    const unit = unitFor(Math.max(now.distanceMm, before ? before.distanceMm : 0));
-    await expect(current).toHaveText(distanceIn(now.distanceMm, unit).replace(" ", "\u00a0"));
+    const shown = distance(now.distanceMm);
+    await expect(current.locator("xpath=..")).toHaveText(shown.replace(" ", ""));
     near(Number(await current.getAttribute("data-value")), now.distanceMm, "distance now");
-    await expect(line).toContainText("in total");
+    await expect(hero.locator(".kicker")).toContainText(/distance/i);
     if (beforeShown) {
-      await expect(previous).toHaveText(distanceIn(before!.distanceMm, unit).replace(" ", "\u00a0"));
+      // The previous period, in the unit of the headline.
+      // Side by side, each range is its own big number in its own unit.
+      if (await page.getByTestId("side-by-side").count()) await expect(previous.locator("xpath=..")).toHaveText(distance(before!.distanceMm).replace(" ", ""));
+      else await expect(previous).toHaveText(distanceIn(before!.distanceMm, shown.split(" ")[1]).replace(" ", "\u00a0"));
       near(Number(await previous.getAttribute("data-value")), before!.distanceMm, "distance before");
     }
   }
   if (!beforeShown) await expect(previous).toHaveCount(0);
-  await expect(line).not.toContainText(/better|worse|more|less|ahead|behind/i);
+  await expect(hero).not.toContainText(JUDGING);
 }
 
 /** Buckets of manifest days: one per day, or one per calendar month cut to the range. */
@@ -86,7 +90,25 @@ function buckets(start: string, end: string, by: "day" | "month"): Expected[] {
   return out;
 }
 
-/** Every plotted value of the speed and the distance chart of a view, and both sentences, against the manifest. */
+/** The first day of each bucket, in step with buckets(). */
+function starts(start: string, end: string, by: "day" | "month"): string[] {
+  const out: string[] = [];
+  if (by === "day") { for (let d = start; d <= end; d = addDays(d, 1)) out.push(d); return out; }
+  for (let first = monthStart(start); first <= end; first = addDays(monthEnd(first), 1)) out.push(first < start ? start : first);
+  return out;
+}
+
+/** The running total at each bucket: a bucket with no data adds nothing; a bucket after today has no total. */
+function cumulative(list: Expected[], firstDays: string[]): { total: number | null; noData: boolean }[] {
+  let total = 0;
+  return list.map((e, i) => {
+    if (firstDays[i] > today()) return { total: null, noData: false };
+    if (hasData(e)) total += e.distanceMm;
+    return { total, noData: !hasData(e) };
+  });
+}
+
+/** Every plotted value of the speed and the distance visuals of a view, and both headline cards, against the manifest. */
 async function expectView(page: Page, route: string, o: {
   range: [string, string]; by: "day" | "month"; summary?: [string, string];
   /** The grey series, bucket by bucket, and the like-with-like range its figure covers. */
@@ -116,26 +138,54 @@ async function expectView(page: Page, route: string, o: {
   });
   await expectSentence(page, "speed", summary, previous);
 
-  // Distance: bars, one unit for the whole chart, the total of each bucket; no data, no bar.
-  await open(page, withM(route, "distance"));
-  chart = await plotted(page);
-  expect(chart.variant).toBe("bars");
-  const unit = unitFor(Math.max(...now.map((e) => e.distanceMm), ...(then ?? []).map((e) => e.distanceMm)));
-  expect(chart.unit).toBe(unit);
-  now.forEach((e, i) => {
-    if (!hasData(e)) expect(chart.points[i].value, `distance, bucket ${i}`).toBeNull();
-    else near(chart.points[i].value as number, inUnit(e.distanceMm, unit), `distance, bucket ${i}`);
+  // Distance, the default (no metric in the URL): the running total, and dots by bucket up to 12 buckets.
+  await open(page, route);
+  await expect(page.getByTestId("metric-switch").locator("[aria-current=page]")).toHaveText("Distance");
+  const firstDays = starts(o.range[0], o.range[1], o.by);
+  const run = cumulative(now, firstDays);
+  const anyThenData = Boolean(then?.some(hasData));
+  const runThen = then && anyThenData ? cumulative(then, starts(o.previousSeries![0], o.previousSeries![1], o.by)) : null;
+  const totalUnit = unitFor(Math.max(0, ...run.map((r) => r.total ?? 0), ...(runThen ?? []).map((r) => r.total ?? 0)));
+  const total = await plotted(page, "total-chart");
+  expect(total.variant).toBe("line");
+  expect(total.unit).toBe(totalUnit);
+  expect(total.points).toHaveLength(now.length);
+  run.forEach((r, i) => {
+    if (r.total === null) expect(total.points[i].value, `running total, bucket ${i} has not started`).toBeNull();
+    else near(total.points[i].value as number, inUnit(r.total, totalUnit), `running total, bucket ${i}`);
+    expect(total.points[i].noData, `running total, bucket ${i} marked as no data`).toBe(r.noData);
   });
-  const anyThenData = then?.some(hasData);
-  then?.forEach((e, i) => {
-    if (i >= chart.points.length) return;
-    if (!anyThenData || !hasData(e)) expect(chart.points[i].compare, `distance before, bucket ${i}`).toBeNull();
-    else near(chart.points[i].compare as number, inUnit(e.distanceMm, unit), `distance before, bucket ${i}`);
+  runThen?.forEach((r, i) => {
+    if (i >= total.points.length) return;
+    if (r.total === null) expect(total.points[i].compare).toBeNull();
+    else near(total.points[i].compare as number, inUnit(r.total, totalUnit), `running total before, bucket ${i}`);
   });
-  await expect(page.getByTestId("chart-bar")).toHaveCount(now.filter(hasData).length);
+  if (!runThen) for (const p of total.points) expect(p.compare).toBeNull();
+
+  const matrix = page.getByTestId("dot-matrix");
+  if (now.length > 12) await expect(matrix).toHaveCount(0);
+  else {
+    const dots = await plotted(page, "dot-matrix");
+    const unit = unitFor(Math.max(...now.map((e) => e.distanceMm), ...(anyThenData ? then! : []).map((e) => e.distanceMm)));
+    expect(dots.unit).toBe(unit);
+    await expect(page.getByTestId("dot-note")).toHaveText(`1 dot = ${dots.step.toLocaleString("en-US")} ${unit}`);
+    const count = (mm: number) => (mm <= 0 ? 0 : Math.max(1, Math.round(inUnit(mm, unit) / dots.step)));
+    now.forEach((e, i) => {
+      const live = run[i].total !== null && hasData(e);
+      if (!live) expect(dots.points[i].value, `dots, bucket ${i}`).toBeNull();
+      else near(dots.points[i].value as number, inUnit(e.distanceMm, unit), `dots, bucket ${i}`);
+      expect(dots.points[i].dots, `dots, bucket ${i}`).toBe(live ? count(e.distanceMm) : 0);
+      expect(dots.points[i].noData, `dots, bucket ${i} marked as no data`).toBe(run[i].noData);
+    });
+    // The dot size puts the tallest column at 8 to 12 dots (unless one dot is already the smallest step).
+    const tallest = Math.max(...now.map((e) => count(e.distanceMm)), ...(anyThenData ? then! : []).map((e) => count(e.distanceMm)));
+    expect(tallest).toBeLessThanOrEqual(12);
+    if (dots.step > (unit === "ft" ? 1 : 0.01)) expect(tallest).toBeGreaterThanOrEqual(8);
+    await expect(matrix.locator("circle.matrix-dot")).toHaveCount(dots.points.reduce((a, p) => a + (p.dots ?? 0), 0));
+  }
   await expectSentence(page, "distance", summary, previous);
-  // The headline card stays the weight.
-  await expect(page.getByTestId("hero").getByTestId("avg-weight")).toHaveText((summary.avg as number).toFixed(1));
+  // Weight stays in view as a tile.
+  await expect(page.getByTestId("stats").getByTestId("avg-weight")).toHaveText((summary.avg as number).toFixed(1));
 }
 
 test("Week: speed and distance of each day, the week before alongside, and both sentences", async ({ page }) => {
@@ -198,16 +248,22 @@ test("Day: the hours add up to the manifest's day, for speed and for distance", 
   const day = manifest().days.filter((d) => d.kind === "normal" && d.date < today()).at(-1) as ManifestDay;
   const e = expected(day.date, day.date);
 
-  await open(page, `day/${day.date}?m=distance`);
-  let chart = await plotted(page);
-  expect(chart.variant).toBe("bars");
-  const perHour = chart.points.map((p) => p.value ?? 0);
-  near(perHour.reduce((a, v) => a + v, 0), inUnit(e.distanceMm, chart.unit), "sum of the hours' distance");
-  expect(chart.unit).toBe(unitFor(Math.max(...perHour.map((v) => (chart.unit === "ft" ? v * MM_PER_FOOT : v * MM_PER_MILE)))));
-  // Hours with nothing recorded are gaps: no bar, not a zero bar.
-  const used = chart.points.filter((p) => p.value !== null).length;
-  expect(used).toBeLessThan(chart.points.length);
-  await expect(page.getByTestId("chart-bar")).toHaveCount(used);
+  // Distance: the running total by hour ends at the manifest's day, never falls, and stays level
+  // through hours with no data. The hours in the list add up to the day.
+  await open(page, `day/${day.date}`);
+  let chart = await plotted(page, "total-chart");
+  expect(chart.unit).toBe(unitFor(e.distanceMm));
+  expect(chart.points).toHaveLength(24);
+  near(chart.points[23].value as number, inUnit(e.distanceMm, chart.unit), "the day's running total");
+  chart.points.forEach((p, i) => {
+    const before = i ? (chart.points[i - 1].value as number) : 0;
+    expect(p.value as number).toBeGreaterThanOrEqual(before);
+    if (p.noData) expect(p.value, `hour ${i} has no data and adds nothing`).toBe(before);
+  });
+  expect(chart.points.filter((p) => p.noData).length).toBeGreaterThan(0);
+  const listed = await page.getByTestId("bucket-list").locator(".bucket-value[data-value]").evaluateAll((els) => els.map((el) => Number(el.getAttribute("data-value"))));
+  expect(listed).toHaveLength(chart.points.filter((p) => !p.noData).length);
+  near(listed.reduce((a, v) => a + v, 0), e.distanceMm, "sum of the listed hours");
   await expectSentence(page, "distance", e, null);
 
   await open(page, `day/${day.date}?m=speed`);
@@ -227,7 +283,7 @@ test("Latest: the most recent walk's speed and distance", async ({ page }) => {
   const e = { distanceMm: walk.distance_mm, walkingSeconds: walk.walking_seconds, days: [{ samples: 1 }] } as unknown as Expected;
 
   // Distance: one bar for each minute of the walk, adding up to the walk.
-  await open(page, "latest?m=distance");
+  await open(page, "latest");
   const svg = page.getByTestId("chart");
   await expect(svg).toHaveAttribute("data-variant", "bars");
   const unit = (await svg.getAttribute("data-unit")) as string;
@@ -247,7 +303,7 @@ test("Latest: the most recent walk's speed and distance", async ({ page }) => {
   await expect(page.getByTestId("chart-series").first()).toBeVisible();
   await expect(page.getByTestId("chart-bar")).toHaveCount(0);
   await expectSentence(page, "speed", e, null);
-  await expect(page.getByTestId("hero").getByTestId("avg-weight")).toHaveText((walk.weight_sum_lb / walk.walking_seconds).toFixed(1));
+  await expect(page.getByTestId("stats").getByTestId("avg-weight")).toHaveText((walk.weight_sum_lb / walk.walking_seconds).toFixed(1));
 });
 
 test("a missing day is a gap on all three metrics, and a quiet day shows its real small values", async ({ page }) => {
@@ -266,20 +322,38 @@ test("a missing day is a gap on all three metrics, and a quiet day shows its rea
 
   for (const metric of ["weight", "speed", "distance"] as const) {
     await open(page, withM(`month/${start}`, metric));
-    const chart = await plotted(page);
+    const chart = await plotted(page, metric === "distance" ? "total-chart" : "chart");
     expect(chart.points).toHaveLength(days.length);
-    // Missing days: no value, no mark of any kind, and the axis is not pulled to zero for them.
-    for (const i of gaps) expect(chart.points[i].value, `${metric}: ${days[i].date} is a gap`).toBeNull();
-    const withValue = days.filter((d) => (metric === "distance" ? d.samples > 0 : d.walking_seconds > 0)).length;
-    const marks = metric === "distance" ? page.getByTestId("chart-bar") : page.locator("[data-testid=chart-dot], [data-testid=chart-now]");
-    await expect(marks).toHaveCount(withValue);
-    if (metric !== "distance") expect(await page.getByTestId("chart-series").count(), `${metric}: the line is broken at the gap`).toBeGreaterThanOrEqual(2);
-    await expect(page.getByTestId("chart-card")).toContainText(/Gaps are times with no (walking recorded|data from the walker)\. They are not zero\./);
-
-    // The quiet day: its own small numbers, not a gap and not rounded away.
-    const want = metric === "weight" ? (quiet.weight_sum_left_lb + quiet.weight_sum_right_lb) / quiet.walking_seconds
-      : metric === "speed" ? mph(quiet.distance_mm, quiet.walking_seconds) : inUnit(quiet.distance_mm, chart.unit);
-    near(chart.points[q].value as number, want, `${metric}: quiet day ${quiet.date}`);
+    let want: number;
+    if (metric === "distance") {
+      // Missing days: the running total does not move, the day is marked as no data (shaded, no dot),
+      // and it is not a day of zero distance.
+      let carry = 0;
+      days.forEach((d, i) => {
+        if (d.samples > 0) carry += d.distance_mm;
+        near(chart.points[i].value as number, inUnit(carry, chart.unit), `running total on ${d.date}`);
+        expect(chart.points[i].noData, `${d.date} marked as no data`).toBe(d.samples === 0);
+      });
+      await expect(page.getByTestId("chart-nodata")).toHaveCount(gaps.length);
+      await expect(page.locator("[data-testid=total-chart] [data-testid=chart-dot], [data-testid=total-chart] [data-testid=chart-now]")).toHaveCount(days.length - gaps.length);
+      await expect(page.getByTestId("gap-note")).toHaveText(/Days with no data from the walker\. They are gaps, not zero, and add nothing to the total\./);
+      for (const i of gaps) await expect(page.getByTestId("bucket-list").locator(`li[data-key="${days[i].date}"]`)).toHaveAttribute("data-state", "no-data");
+      await expect(page.getByTestId("bucket-list").locator("li[data-state=no-data] .bucket-value").first()).toHaveText("No data");
+      // The quiet day: its own small distance, in the list and in the step of the total.
+      await expect(page.getByTestId("bucket-list").locator(`li[data-key="${quiet.date}"] .bucket-value`)).toHaveText(distance(quiet.distance_mm));
+      near((chart.points[q].value as number) - (q ? (chart.points[q - 1].value as number) : 0), inUnit(quiet.distance_mm, chart.unit), `distance: quiet day ${quiet.date}`);
+      want = quiet.distance_mm;
+    } else {
+      // Missing days: no value, no mark of any kind, and the axis is not pulled to zero for them.
+      for (const i of gaps) expect(chart.points[i].value, `${metric}: ${days[i].date} is a gap`).toBeNull();
+      const withValue = days.filter((d) => d.walking_seconds > 0).length;
+      await expect(page.locator("[data-testid=chart-dot], [data-testid=chart-now]")).toHaveCount(withValue);
+      expect(await page.getByTestId("chart-series").count(), `${metric}: the line is broken at the gap`).toBeGreaterThanOrEqual(2);
+      await expect(page.getByTestId("gap-note")).toHaveText("Gaps are times with no walking recorded. They are not zero.");
+      // The quiet day: its own small numbers, not a gap and not rounded away.
+      want = metric === "weight" ? (quiet.weight_sum_left_lb + quiet.weight_sum_right_lb) / quiet.walking_seconds : mph(quiet.distance_mm, quiet.walking_seconds);
+      near(chart.points[q].value as number, want, `${metric}: quiet day ${quiet.date}`);
+    }
     expect(chart.points[q].seconds).toBe(quiet.walking_seconds);
 
     // The table says the same in words.
@@ -287,14 +361,21 @@ test("a missing day is a gap on all three metrics, and a quiet day shows its rea
     const col = metric === "weight" ? "avg" : metric;
     const cells = await page.getByTestId("data-table").locator(`tbody td[data-col=${col}]`).allTextContents();
     for (const i of gaps) expect(cells[i], `${metric} table: ${days[i].date}`).toBe(metric === "distance" ? "No data" : "No walking");
-    expect(cells[q]).toBe(metric === "weight" ? `${want.toFixed(1)} lb` : metric === "speed" ? `${want.toFixed(1)} mph` : distanceIn(quiet.distance_mm, chart.unit));
+    const tableUnit = unitFor(Math.max(...days.map((d) => d.distance_mm), ...expected(monthStart(addDays(start, -1)), addDays(start, -1)).days.map((d) => d.distance_mm)));
+    expect(cells[q]).toBe(metric === "weight" ? `${want.toFixed(1)} lb` : metric === "speed" ? `${want.toFixed(1)} mph` : distanceIn(quiet.distance_mm, tableUnit));
+    if (metric === "distance") {
+      // The running total's text alternative: the "So far" column, level across the missing days.
+      const soFar = await page.getByTestId("data-table").locator("tbody td[data-col=running] [data-value]").evaluateAll((els) => els.map((el) => ({ v: Number(el.getAttribute("data-value")), gap: el.getAttribute("data-nodata") === "true" })));
+      let carry = 0;
+      days.forEach((d, i) => { if (d.samples > 0) carry += d.distance_mm; near(soFar[i].v, carry, `So far on ${d.date}`); expect(soFar[i].gap).toBe(d.samples === 0); });
+    }
     await showAs(page, "Chart");
   }
   // The quiet day on its own: small real figures in both sentences.
   const e = expected(quiet.date, quiet.date);
   await open(page, `day/${quiet.date}?m=speed`);
   await expectSentence(page, "speed", e, null);
-  await open(page, `day/${quiet.date}?m=distance`);
+  await open(page, `day/${quiet.date}`);
   await expectSentence(page, "distance", e, null);
 });
 
@@ -309,14 +390,14 @@ test("the goal line and the baseline line appear only on Weight", async ({ page 
   try {
     await page.reload();
     for (const route of [`week/${monday}`, `month/${monday}`, `day/${monday}`]) {
-      await open(page, route);
+      await open(page, withM(route, "weight"));
       await expect(page.getByTestId("chart-goal-line"), `${route}: goal line on weight`).toHaveCount(1);
       await expect(page.getByTestId("chart-baseline-line"), `${route}: baseline line on weight`).toHaveCount(1);
       await expect(page.getByTestId("chart-card").locator(".legend")).toContainText("Goal: 110 lb or under");
       await expect(page.getByTestId("chart-card").locator(".legend")).toContainText("Baseline");
       for (const metric of ["speed", "distance"]) {
         await open(page, withM(route, metric));
-        await expect(page.getByTestId("chart")).toBeVisible();
+        await expect(page.getByTestId(metric === "speed" ? "chart" : "total-chart")).toBeAttached();
         await expect(page.getByTestId("chart-goal-line"), `${route}: no goal line on ${metric}`).toHaveCount(0);
         await expect(page.getByTestId("chart-baseline-line"), `${route}: no baseline line on ${metric}`).toHaveCount(0);
         await expect(page.getByTestId("chart-card")).not.toContainText(/Goal|Baseline/);
@@ -337,14 +418,15 @@ test("the switch: keyboard, text alternative, the table follows it, and the choi
   await open(page, `week/${monday}`);
   const sw = page.getByTestId("metric-switch");
   const current = sw.locator("[aria-current=page]");
-  // Named, with three named choices; weight is the default and is not written into the URL.
-  await expect(page.getByRole("navigation", { name: "Chart shows" })).toBeVisible();
-  await expect(sw.getByRole("link")).toHaveText(["Weight", "Speed", "Distance"]);
-  await expect(current).toHaveText("Weight");
+  // Named, with three named choices; distance is the default and is not written into the URL.
+  await expect(page.getByRole("navigation", { name: "Headline and chart show" })).toBeVisible();
+  await expect(sw.getByRole("link")).toHaveText(["Distance", "Speed", "Weight"]);
+  await expect(current).toHaveText("Distance");
   expect(page.url()).not.toContain("m=");
+  await expect(page.getByTestId("period")).toHaveAttribute("data-metric", "distance");
 
   // Keyboard: Tab reaches it (with a visible ring), Enter chooses.
-  await sw.getByRole("link", { name: "Weight" }).focus();
+  await sw.getByRole("link", { name: "Distance" }).focus();
   await page.keyboard.press("Tab");
   const speed = sw.getByRole("link", { name: "Speed" });
   await expect(speed).toBeFocused();
@@ -354,6 +436,7 @@ test("the switch: keyboard, text alternative, the table follows it, and the choi
   expect(page.url()).toContain(`#/week/${monday}?m=speed`);
   await expect(page.getByTestId("chart")).toHaveAttribute("aria-label", /Line chart of average speed in miles per hour by day.*Table button/);
   await expect(page.getByTestId("chart-card").locator(".kicker")).toHaveText("Speed by day");
+  await expect(page.getByTestId("hero").locator(".kicker")).toContainText(/average speed/i);
 
   // A reload keeps it.
   await page.reload();
@@ -373,33 +456,41 @@ test("the switch: keyboard, text alternative, the table follows it, and the choi
   await expect(page.getByTestId("side-by-side")).toBeVisible();
   await expect(current).toHaveText("Speed");
   expect(page.url()).toMatch(/\?b=[\d-]+_[\d-]+&m=speed$/);
+  await sw.getByRole("link", { name: "Weight" }).click();
+  await expect(current).toHaveText("Weight");
+  expect(page.url()).toMatch(/\?b=[\d-]+_[\d-]+&m=weight$/);
+  await expect(page.getByTestId("chart")).toHaveAttribute("aria-label", /Line chart of average weight in pounds by day/);
   await sw.getByRole("link", { name: "Distance" }).click();
   await expect(current).toHaveText("Distance");
-  expect(page.url()).toMatch(/\?b=[\d-]+_[\d-]+&m=distance$/);
-  await expect(page.getByTestId("chart")).toHaveAttribute("aria-label", /Bar chart of distance in (feet|miles) by day/);
+  expect(page.url()).toMatch(/\?b=[\d-]+_[\d-]+$/);
+  await expect(page.getByTestId("total-chart")).toHaveAttribute("aria-label", /Line chart of the running total of distance by day.*Table button/);
 
   // The back button undoes the choice, one step at a time.
   await page.goBack();
-  await expect(current).toHaveText("Speed");
+  await expect(current).toHaveText("Weight");
   await expect(page.getByTestId("side-by-side")).toBeVisible();
 
   // The Table alternative follows the choice: its first number column is the chosen metric.
-  await open(page, `week/${monday}?m=distance`);
+  await open(page, `week/${monday}`);
+  await expect(page.getByTestId("dot-matrix")).toHaveAttribute("aria-label", /Dot chart of distance by day.*One dot is .*Table button/);
   await showAs(page, "Table");
   const headers = () => page.getByTestId("data-table").locator("thead th").evaluateAll((ths) => ths.filter((th) => getComputedStyle(th).display !== "none").map((th) => th.textContent));
-  expect((await headers()).slice(0, 4)).toEqual(["Day", "Distance", "Before", "Walking"]);
+  expect(await headers()).toEqual(["Day", "Distance", "Before", "So far"]);
   await expect(page.getByTestId("data-table").locator("caption")).toHaveText(/^Distance by day/);
+  await expect(page.getByTestId("dot-matrix")).toHaveCount(0);
   await sw.getByRole("link", { name: "Speed" }).click();
   await expect.poll(async () => (await headers()).slice(0, 4)).toEqual(["Day", "Speed", "Before", "Walking"]);
-  // On a wide screen the other two are still there.
+  // On a wide screen the others are still there.
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(headers).toEqual(["Day", "Speed", "Before", "Walking", "Weight", "Peak", "Distance"]);
   await sw.getByRole("link", { name: "Weight" }).click();
   await expect.poll(headers).toEqual(["Day", "Average", "Before", "Walking", "Peak", "Speed", "Distance"]);
+  await sw.getByRole("link", { name: "Distance" }).click();
+  await expect.poll(headers).toEqual(["Day", "Distance", "Before", "So far", "Walking", "Weight", "Peak", "Speed"]);
   await showAs(page, "Chart");
 
-  // An unknown value in the URL falls back to weight.
+  // An unknown value in the URL falls back to distance.
   await open(page, `week/${monday}?m=steps`);
-  await expect(current).toHaveText("Weight");
-  await expect(page.getByTestId("chart")).toHaveAttribute("data-unit", "lb");
+  await expect(current).toHaveText("Distance");
+  await expect(page.getByTestId("dot-matrix")).toBeVisible();
 });

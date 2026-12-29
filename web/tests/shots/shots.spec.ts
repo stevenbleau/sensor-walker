@@ -2,6 +2,8 @@
 // Saves a screenshot of every view and state at 390 and 1440 wide into qa/report/ (git-ignored),
 // named m3-<nn>-<what>-<phone|wide>.png. Not a test of anything: it is for looking at.
 // Everything it adds to the database it removes again.
+// Distance is the headline by default, so the plain names show it; the Weight and Speed headlines
+// are m3-<nn>-weight-… and m3-<nn>-speed-….
 
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -129,11 +131,13 @@ test("goals in every state, goal lines and a baseline", async ({ page }) => {
   });
   await signIn(page);
   await open(page, "goals"); await shot(page, "goals-all-states");
-  await open(page, "week"); await shot(page, "week-goal-in-progress-and-baseline");
-  await open(page, `week/${w1}`); await shot(page, "week-goal-ended");
-  await open(page, "month"); await shot(page, "month-goal-lines-for-their-dates");
-  await showAs(page, "Table"); await shot(page, "month-goal-lines-table"); await showAs(page, "Chart");
-  await open(page, "year"); await shot(page, "year-goals-and-baseline");
+  // Goal and baseline lines are about pounds: they are drawn with Weight chosen.
+  await open(page, "week?m=weight"); await shot(page, "weight-week-goal-in-progress-and-baseline");
+  await open(page, `week/${w1}?m=weight`); await shot(page, "weight-week-goal-ended");
+  await open(page, `week/${w1}`); await shot(page, "week-goal-ended-distance-headline");
+  await open(page, "month?m=weight"); await shot(page, "weight-month-goal-lines-for-their-dates");
+  await showAs(page, "Table"); await shot(page, "weight-month-goal-lines-table"); await showAs(page, "Chart");
+  await open(page, "year?m=weight"); await shot(page, "weight-year-goals-and-baseline");
   await open(page, "walker"); await shot(page, "walker-baseline-set");
   await withDb((d) => clearUserData(d));
 });
@@ -148,6 +152,7 @@ test("check-in notice, estimated label, loading, error and offline", async ({ pa
     await d.query("update public.walkers set weight_display_factor = 1.25 where id = $1", [walkerId()]);
   });
   await page.reload(); await open(page, "week"); await shot(page, "week-estimated-factor-not-1");
+  await open(page, "week?m=weight"); await shot(page, "weight-week-estimated-factor-not-1");
   await withDb((d) => d.query("update public.walkers set weight_display_factor = 1.0 where id = $1", [walkerId()]));
 
   // Loading: hold the data requests back.
@@ -203,7 +208,7 @@ test("a second walker with no data, and a login with no walker", async ({ page }
   expect(simLogin().email).not.toBe(unlinked.email);
 });
 
-// Milestone 3 addition: the metric switch (speed and distance charts) and the sizes in between.
+// Milestone 3 additions: the metric switch (Speed and Weight as the headline) and the sizes in between.
 const METRIC_VIEWS = (): [string, string][] => {
   const t = today();
   return [
@@ -215,9 +220,9 @@ const METRIC_VIEWS = (): [string, string][] => {
 };
 const withM = (route: string, metric: string) => `${route}${route.includes("?") ? "&" : "?"}m=${metric}`;
 
-test("speed and distance charts on every view", async ({ page }) => {
+test("Weight and Speed as the headline on every view", async ({ page }) => {
   await signIn(page);
-  for (const metric of ["speed", "distance"]) {
+  for (const metric of ["weight", "speed"]) {
     for (const [route, name] of METRIC_VIEWS()) {
       await open(page, withM(route, metric)); await shot(page, `${metric}-${name}`);
     }
@@ -247,9 +252,9 @@ test("the sizes in between: 600, 768, 1024 and 1280", async ({ page }) => {
   for (const width of [600, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, `week/${w1}`); await snap(width, "week");
+    await showAs(page, "Table"); await snap(width, "week-table"); await showAs(page, "Chart");
     await open(page, `week/${w1}?m=speed`); await snap(width, "week-speed");
-    await open(page, `week/${w1}?m=distance`); await snap(width, "week-distance");
-    await showAs(page, "Table"); await snap(width, "week-distance-table"); await showAs(page, "Chart");
+    await open(page, `week/${w1}?m=weight`); await snap(width, "week-weight");
     if (width === 600 || width === 1280) continue;
     for (const route of ["month", "latest", "goals", "walker"]) { await open(page, route); await snap(width, route); }
   }

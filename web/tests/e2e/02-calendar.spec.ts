@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 // @ts-expect-error no type declarations for the simulator modules
 import { localTimeToUtc } from "../../../simulator/lib/time.mjs";
 import {
-  addDays, clearUserData, dstDays, emptyWeek, expected, expectNumber, expectPeriodNumbers, fullWeeks, lb, manifest, open,
+  addDays, clearUserData, dstDays, emptyWeek, expected, expectNumber, expectPeriodNumbers, fullWeeks, lb, manifest, openWeight,
   showAs, signIn, withDb, ZONE,
 } from "../support";
 
@@ -16,7 +16,7 @@ test("clocks forward: the day has 23 hours, no 2 am, and the manifest's totals",
   const { spring } = dstDays();
   expect(spring, "the simulated year contains a 23-hour day").not.toBe("");
   await signIn(page);
-  await open(page, `day/${spring}`);
+  await openWeight(page, `day/${spring}`);
   await expectPeriodNumbers(page, expected(spring, spring));
   await expect(page.locator("rect.chart-hit")).toHaveCount(23);
   await showAs(page, "Table");
@@ -30,7 +30,7 @@ test("clocks back: the day has 25 hours, 1 am twice, and the manifest's totals",
   const { autumn } = dstDays();
   expect(autumn, "the simulated year contains a 25-hour day").not.toBe("");
   await signIn(page);
-  await open(page, `day/${autumn}`);
+  await openWeight(page, `day/${autumn}`);
   await expectPeriodNumbers(page, expected(autumn, autumn));
   await expect(page.locator("rect.chart-hit")).toHaveCount(25);
   await showAs(page, "Table");
@@ -48,7 +48,7 @@ test("a week in progress is compared with the same days last week (seen on a Wed
   const wednesday = addDays(monday, 2);
   await page.clock.setFixedTime(new Date(localTimeToUtc(wednesday, ZONE(), 12)));
   await signIn(page);
-  await open(page, "week");
+  await openWeight(page, "week");
   await expect(page.getByTestId("period")).toHaveAttribute("data-start", monday);
   await expect(page.getByTestId("hero")).toContainText("Average this week");
 
@@ -78,7 +78,7 @@ test("an empty period shows a plain empty state, not zeros", async ({ page }) =>
   const monday = emptyWeek();
   expect(expected(monday, addDays(monday, 6)).walkingSeconds).toBe(0);
   await signIn(page);
-  await open(page, `week/${monday}`);
+  await openWeight(page, `week/${monday}`);
   await expect(page.getByTestId("empty-period")).toBeVisible();
   await expect(page.getByTestId("empty-period")).toContainText("No walking recorded");
   await expect(page.getByTestId("avg-weight")).toHaveCount(0);
@@ -88,7 +88,7 @@ test("an empty period shows a plain empty state, not zeros", async ({ page }) =>
   expect(text).not.toMatch(/NaN|undefined|null|Infinity/);
 
   // An empty day inside that week, too.
-  await open(page, `day/${addDays(monday, 2)}`);
+  await openWeight(page, `day/${addDays(monday, 2)}`);
   await expect(page.getByTestId("empty-period")).toBeVisible();
   await expect(page.getByTestId("avg-weight")).toHaveCount(0);
 });
@@ -102,7 +102,7 @@ test("missing days inside a month are gaps in the chart and say so in the table"
   expect(withWalking).toBeLessThan(e.days.length);
 
   await signIn(page);
-  await open(page, `month/${month.start}`);
+  await openWeight(page, `month/${month.start}`);
   // The month's average is over the days with walking only: the gap does not pull it toward zero.
   await expectNumber(page, "avg-weight", e.avg as number, lb(e.avg as number));
   // One dot for each day with walking, none for the others, and the line is broken at the gap.
@@ -122,12 +122,12 @@ test("not enough data: the pounds are shown with the minutes they rest on", asyn
   const quiet = manifest().days.filter((d) => d.kind === "quiet" && d.walking_seconds >= 60).at(-1)!;
   const e = expected(quiet.date, quiet.date);
   await signIn(page);
-  await open(page, `day/${quiet.date}`);
+  await openWeight(page, `day/${quiet.date}`);
   await expectNumber(page, "avg-weight", e.avg as number, lb(e.avg as number));
   const minutes = Math.floor(quiet.walking_seconds / 60);
   await expect(page.getByTestId("few-note")).toHaveText(`Based on only ${minutes} ${minutes === 1 ? "minute" : "minutes"} of walking`);
   // A day with plenty of walking carries no such note.
   const normal = manifest().days.filter((d) => d.enough_data).at(-2)!;
-  await open(page, `day/${normal.date}`);
+  await openWeight(page, `day/${normal.date}`);
   await expect(page.getByTestId("few-note")).toHaveCount(0);
 });

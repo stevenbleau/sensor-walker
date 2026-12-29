@@ -6,10 +6,10 @@
 // This file sets its own window sizes, so it runs once (in the "phone" project).
 
 import { expect, test, type Page } from "@playwright/test";
-import { addDays, clearUserData, fullWeeks, insertGoal, manifest, open, showAs, signIn, today, walkerId, withDb } from "../support";
+import { addDays, clearUserData, fullWeeks, insertGoal, manifest, open, showAs, signIn, today, walkerId, withDb, withM } from "../support";
 
 const WIDTHS = [390, 600, 768, 1024, 1280, 1440];
-const METRICS = ["weight", "speed", "distance"];
+const METRICS = ["distance", "speed", "weight"];
 
 test.beforeAll(async () => {
   // The fullest pages: a goal in the week shown and a baseline.
@@ -30,7 +30,6 @@ function views(): string[] {
   return ["latest", `day/${addDays(t, -1)}`, `week/${fullWeeks(1)[0]}`, "week", "month", "year", "custom",
     `custom/${addDays(t, -27)}/${t}?b=${addDays(t, -55)}_${addDays(t, -28)}`];
 }
-const withM = (route: string, metric: string) => (metric === "weight" ? route : `${route}${route.includes("?") ? "&" : "?"}m=${metric}`);
 
 async function resize(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -127,7 +126,7 @@ async function switchReachable(page: Page, what: string) {
       };
     });
   });
-  expect(state.map((s) => s.text), what).toEqual(["Weight", "Speed", "Distance"]);
+  expect(state.map((s) => s.text), what).toEqual(["Distance", "Speed", "Weight"]);
   for (const s of state) {
     expect(s.inWindow, `${what}: ${s.text} is inside the window`).toBe(true);
     expect(s.onTop, `${what}: ${s.text} is not covered`).toBe(true);
@@ -183,7 +182,7 @@ test("Goals, Walker and the sign-in page at every size", async ({ page }) => {
 
 test("the layout steps: one column, then a row of stats and paired cards, then the sidebar, then the chart beside the side cards", async ({ page }) => {
   await signIn(page);
-  await open(page, `week/${fullWeeks(1)[0]}`);
+  await open(page, `week/${fullWeeks(1)[0]}?m=weight`);
   const layout = () => page.evaluate(() => {
     const box = (s: string) => { const el = document.querySelector(s); return el ? el.getBoundingClientRect() : null; };
     const shown = (s: string) => { const el = document.querySelector(s); return !!el && getComputedStyle(el).display !== "none"; };
@@ -216,7 +215,7 @@ test("the layout steps: one column, then a row of stats and paired cards, then t
 
 test("the layout check itself catches a card that is too wide, clipped text and overlapping labels", async ({ page }) => {
   await signIn(page);
-  await open(page, `week/${fullWeeks(1)[0]}`);
+  await open(page, `week/${fullWeeks(1)[0]}?m=weight`);
   await resize(page, 390);
   expect(await problems(page)).toEqual([]);
   const broken = async (css: string) => {

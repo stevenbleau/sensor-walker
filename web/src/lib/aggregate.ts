@@ -281,6 +281,54 @@ export function buildDayView(date: DateStr, timeZone: string, minutes: MinuteRow
   };
 }
 
+// ---------------------------------------------------------------- distance: running total and dots
+
+export interface RunningPoint {
+  /** Distance so far, in millimeters, at the end of this bucket. Null for a bucket that has not started. */
+  totalMm: number | null;
+  /** True when the walker sent nothing in this bucket: the total stays where it was. A gap, not a zero. */
+  noData: boolean;
+}
+
+/**
+ * The running total of distance across a period's buckets. A bucket with no data adds nothing and
+ * is flagged, so the line stays level across it and the chart marks it. Buckets that have not
+ * started (after today, or a later hour of today) have no total at all.
+ */
+export function runningTotals(buckets: Bucket[], today: DateStr, nowMs = Infinity): RunningPoint[] {
+  let total = 0;
+  return buckets.map((b) => {
+    // Not started yet: a later day, or a later hour of today.
+    if (b.range.start > today || (b.startMs !== undefined && b.startMs > nowMs)) return { totalMm: null, noData: false };
+    const noData = !hasData(b.totals);
+    if (!noData) total += b.totals.distanceMm;
+    return { totalMm: total, noData };
+  });
+}
+
+const DOT_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+
+/**
+ * What one dot of the dot matrix stands for, in the chart's unit: the smallest round step that
+ * keeps the tallest column at `maxDots` or fewer (which makes it about 8 to 12 dots tall).
+ * Never under `smallest` (1 ft or 0.01 mi: what the app's distance text can show).
+ */
+export function dotStep(largest: number, smallest: number, maxDots: number): number {
+  if (!(largest > 0)) return smallest;
+  for (let pow = Math.pow(10, Math.floor(Math.log10(largest / maxDots)) - 1); ; pow *= 10) {
+    for (const m of DOT_STEPS) {
+      const step = Number((m * pow).toPrecision(6));
+      if (step >= smallest && Math.round(largest / step) <= maxDots) return step;
+    }
+  }
+}
+
+/** Dots for a value: rounded to the nearest dot, but any distance at all shows at least one. */
+export function dotCount(value: number | null, step: number): number {
+  if (value === null || value <= 0) return 0;
+  return Math.max(1, Math.round(value / step));
+}
+
 // ---------------------------------------------------------------- walks
 
 export interface WalkRow {
