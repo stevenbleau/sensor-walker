@@ -82,6 +82,10 @@ before(async () => {
     [simulated[0]]);
   await db.query("insert into public.baselines (walker_id, name, start_date, end_date) values ($1, 'Simulated week', '2026-12-01', '2026-12-07')", [simulated[0]]);
   await db.query("insert into public.commands (walker_id, type) values ($1, 'zero')", [simulated[0]]);
+  // A live reading (2026-12-29), as `sim:live` sends: the one row in walker_live.
+  const nowT = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace(".000Z", "Z");
+  const liveSent = await ingest(device.walker.token, { ...batch(), now: { t: nowT, l: 0.2, r: 0.1, lc: 0, rc: 0, in_use: false, moving: false, sleeping: false } });
+  assert.equal(liveSent.status, 200, liveSent.text);
 });
 after(async () => { await db.end(); });
 
@@ -99,7 +103,7 @@ test("every walker the simulator makes is flagged, and a walker made the normal 
   const filled = await rowsPerTable(simulatedIds);
   for (const [table, n] of Object.entries(filled)) assert.ok(n > 0, `the test has no simulated rows in ${table}`);
   assert.deepEqual(Object.keys(filled),
-    ["baselines", "commands", "events", "goals", "minute_summaries", "samples", "walker_access", "walks"]);
+    ["baselines", "commands", "events", "goals", "minute_summaries", "samples", "walker_access", "walker_live", "walks"]);
 });
 
 test("the flag cannot be set through ingest, by a user, or by an anonymous caller", async () => {
