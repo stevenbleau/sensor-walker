@@ -8,7 +8,7 @@
 #include <wl_config.h>
 
 // ---- Version. Sent as "firmware" in every upload. ----
-#define FIRMWARE_VERSION "0.4.0"
+#define FIRMWARE_VERSION "0.5.0"
 
 // ---- Wheel sensors (Steven, 2026-12-28) ----
 // ONE Hall sensor on the left front wheel. For two sensors change this line to 2 and wire the second
@@ -42,7 +42,17 @@
 #define IN_USE_MIN_LB 4.0f
 
 // ---- Normal operation and sleep (plan section 6) ----
-#define BATCH_INTERVAL_S 300          // upload every 5 minutes during use
+// How often the walker uploads while it is awake (Steven, 2026-12-29: "have the device ping every
+// second so we can see").
+//   1    live: Wi-Fi stays on while awake and one upload goes out every second, with the current
+//        reading, in use or not. The upload runs beside the sampling loop (src/hal/uplink_task.cpp).
+//   300  the plan (section 6): every 5 minutes during use, Wi-Fi on, upload, Wi-Fi off.
+// Any value under KEEP_WIFI_BELOW_S works the live way; any other value works the plan's way.
+// Battery: plan section 11's estimates assume 300. See docs/firmware.md, "Live uploads: what they cost".
+#ifndef UPLOAD_INTERVAL_S   // (the checks also build with -DUPLOAD_INTERVAL_S=300)
+#define UPLOAD_INTERVAL_S 1
+#endif
+#define KEEP_WIFI_BELOW_S 60          // [assumed] joining Wi-Fi takes seconds, so under a minute it stays on
 #define SLEEP_AFTER_IDLE_S 120        // sleep after 2 minutes with no use
 #define LOAD_POLL_S 5                 // asleep: check the load cells every 5 seconds
 #define CHECK_IN_INTERVAL_S 3600      // asleep: connect once an hour
@@ -74,6 +84,11 @@
 #define WIFI_CONNECT_TIMEOUT_MS 15000 // [assumed]
 #define NTP_TIMEOUT_MS 10000          // [assumed]
 #define HTTP_TIMEOUT_MS 15000         // [assumed]
+#define LIVE_HTTP_TIMEOUT_MS 5000     // [assumed] live: give up on one upload after this; its samples go with the next
+#define LIVE_TASK_STACK_BYTES 12288   // [assumed] the upload task's stack; a TLS handshake needs several KB
+#define LIVE_TASK_CORE 0              // the Arduino loop (sampling) runs on core 1
+#define LIVE_OFFLINE_AFTER_S 15        // [assumed] live: not joined for this long is logged as a failed upload (once)
+#define LIVE_NTP_RESYNC_S 3600        // [assumed] live: ask the time servers again this often while awake
 #define NTP_SERVER_1 "pool.ntp.org"   // [assumed]
 #define NTP_SERVER_2 "time.google.com"
 #define INGEST_PATH "/functions/v1/ingest"
@@ -101,7 +116,9 @@ inline wl::Config makeConfig() {
   c.movingWindowS = MOVING_WINDOW_S;
   c.inUseWindowS = IN_USE_WINDOW_S;
   c.inUseMinLb = IN_USE_MIN_LB;
-  c.batchIntervalS = BATCH_INTERVAL_S;
+  c.uploadIntervalS = UPLOAD_INTERVAL_S;
+  c.keepWifiBelowS = KEEP_WIFI_BELOW_S;
+  c.liveOfflineAfterS = LIVE_OFFLINE_AFTER_S;
   c.sleepAfterIdleS = SLEEP_AFTER_IDLE_S;
   c.loadPollS = LOAD_POLL_S;
   c.checkInIntervalS = CHECK_IN_INTERVAL_S;
@@ -128,6 +145,9 @@ inline wl::Config makeConfig() {
   return c;
 }
 
+#if UPLOAD_INTERVAL_S < 1
+#error "UPLOAD_INTERVAL_S must be 1 or more"
+#endif
 #if WHEEL_SENSORS != 1 && WHEEL_SENSORS != 2
 #error "WHEEL_SENSORS must be 1 or 2"
 #endif

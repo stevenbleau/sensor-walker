@@ -4,14 +4,49 @@
 
 namespace wl {
 
-App::App(const Config& cfg, Hal& hal, Net& net, BlockStore& blocks, KeyValue& kv)
-    : cfg_(cfg), hal_(hal), net_(net), kv_(kv), use_(cfg), autoZero_(cfg), faults_(cfg),
+App::App(const Config& cfg, Hal& hal, Net& net, BlockStore& blocks, KeyValue& kv, Uplink* uplink)
+    : cfg_(cfg), hal_(hal), net_(net), kv_(kv), uplink_(uplink), live_(uplink != 0 && cfg.live()),
+      use_(cfg), autoZero_(cfg), faults_(cfg),
       samples_(cfg, blocks), events_(cfg.maxEvents), commandLog_(kv),
       bootId_(0), asleep_(false), nextCloseMs_(0), batchStartMs_(0), lastAttemptMs_(0),
-      failStreak_(0), failStatus_(0) {
+      failStreak_(0), failStatus_(0), haveReading_(false), readingAtMs_(0), readingInUse_(false), readingMoving_(false),
+      liveSent_(false), lastLiveSendMs_(0), offlineNoted_(false), offlineSinceMs_(0), liveRejected_(0) {
   carry_[0] = carry_[1] = 0;
   failFirst_.t = 0;
   failFirst_.utc = false;
+  readingLb10_[0] = readingLb10_[1] = 0;
+  readingCounts_[0] = readingCounts_[1] = 0;
+  flight_.active = false;
+  flight_.kind = FLIGHT_NOTHING;
+  flight_.blockId = 0;
+  flight_.samples = flight_.events = flight_.results = 0;
+  flight_.seals = flight_.eventsLost = 0;
+}
+
+// The newest reading, kept for "now". Counts are for one second; a reading taken outside a normal
+// second (boot, the load check while asleep) has none.
+void App::noteReading(uint64_t atMs, const float lb[2], const uint32_t counts[2], bool inUse, bool moving) {
+  haveReading_ = true;
+  readingAtMs_ = atMs;
+  for (int s = 0; s < 2; s++) {
+    readingLb10_[s] = toTenths(lb[s]);
+    readingCounts_[s] = toCount8(counts[s]);
+  }
+  readingInUse_ = inUse;
+  readingMoving_ = moving;
+}
+
+bool App::currentReading(bool sleeping, NowReading* out) const {
+  if (!haveReading_ || !clock_.isSet()) return false;
+  out->t = clock_.utcSecondsAt(readingAtMs_);
+  out->l10 = readingLb10_[0];
+  out->r10 = readingLb10_[1];
+  out->lc = readingCounts_[0];
+  out->rc = readingCounts_[1];
+  out->inUse = readingInUse_;
+  out->moving = readingMoving_;
+  out->sleeping = sleeping;
+  return true;
 }
 
 bool App::configured(Side s) const { return cfg_.wheelSensors >= 2 || s == cfg_.singleWheelSide; }
@@ -81,10 +116,17 @@ void App::begin() {
     event("fault", std::string("{\"flag\":\"") + raised[i].flag + "\",\"side\":\"" + (raised[i].side == LEFT ? "left" : "right") + "\"}");
   }
 
+  if (r.valid[0] && r.valid[1]) {
+    float lb[2] = {scale_.pounds(LEFT, r.mean[0]), scale_.pounds(RIGHT, r.mean[1])};
+    uint32_t none[2] = {0, 0};
+    noteReading(hal_.nowMs(), lb, none, false, false);
+  }
+
   // Connect once straight away: it sets the clock and shows the walker in the app.
   asleep_ = false;
   use_.reset((uint32_t)(hal_.nowMs() / 1000u));
   sync();
+  if (live_) startLive();
   restartSeconds();
 }
 
@@ -146,10 +188,11 @@ void App::pollLoads() {
 void App::step() {
   if (asleep_) { sleepStep(); return; }
   pollLoads();
+  if (live_) liveService();   // never waits: it only looks at what the background upload has finished
   uint64_t now = hal_.nowMs();
   if (now >= nextCloseMs_) {
     if (now - nextCloseMs_ > 1500u) {
-      // The loop was held up (an upload). Do not invent the seconds that were missed.
+      // The loop was held up (a blocking upload, or the app's Zero). Do not invent the seconds that were missed.
       restartSeconds();
       return;
     }
@@ -186,6 +229,7 @@ void App::closeSecond() {
   }
 
   use_.onSecond(sec, lb[0], lb[1], wheelCounts);
+  noteReading(startMs, lb, counts, use_.inUse(), use_.moving());
 
   // Record a sample only while in use.
   if (use_.inUse()) {
@@ -203,9 +247,16 @@ void App::closeSecond() {
   int32_t newZero[2];
   if (autoZero_.onSecond(scale_, valid, mean, wheelCounts, newZero)) applyZero("auto", newZero, "");
 
-  // Every batchIntervalS during use: upload.
+  if (live_) {
+    // Live: hand one upload to the background every uploadIntervalS, in use or not. Nothing waits here.
+    if (use_.idleSeconds(sec) >= cfg_.sleepAfterIdleS) { goToSleep(); return; }
+    liveSend(closeMs);
+    return;
+  }
+
+  // The plan: every uploadIntervalS during use, Wi-Fi on, upload, Wi-Fi off. Sampling waits meanwhile.
   if (samples_.pending() > 0 &&
-      (closeMs - batchStartMs_ >= (uint64_t)cfg_.batchIntervalS * 1000u || samples_.pendingFull())) {
+      (closeMs - batchStartMs_ >= (uint64_t)cfg_.uploadIntervalS * 1000u || samples_.pendingFull())) {
     samples_.seal();
     sync();
     restartSeconds();
@@ -219,8 +270,9 @@ void App::closeSecond() {
 
 void App::goToSleep() {
   event("sleep", "{}");
+  if (live_) stopLive();  // the background upload stops; what it had not confirmed is still stored
   samples_.seal();
-  sync();                 // upload what is left
+  sync(true);             // upload what is left, and say that the walker is going to sleep; Wi-Fi off
   hal_.loadPower(false);
   asleep_ = true;
 }
@@ -242,6 +294,12 @@ bool App::loadCheck() {
   for (size_t i = 0; i < raised.size(); i++) {
     event("fault", std::string("{\"flag\":\"") + raised[i].flag + "\",\"side\":\"" + (raised[i].side == LEFT ? "left" : "right") + "\"}");
   }
+  if (valid[0] && valid[1]) {
+    // What a check-in while asleep reports as "now".
+    float lb[2] = {scale_.pounds(LEFT, raw[0]), scale_.pounds(RIGHT, raw[1])};
+    uint32_t none[2] = {0, 0};
+    noteReading(hal_.nowMs(), lb, none, false, false);
+  }
   for (int s = 0; s < 2; s++) {
     if (valid[s] && scale_.pounds((Side)s, raw[s]) > cfg_.inUseMinLb) return true;
   }
@@ -254,7 +312,7 @@ void App::sleepStep() {
   if (now >= due) {
     // The hourly check-in (or a retry with samples still stored).
     event("check_in", "{}");
-    sync();
+    sync(true);
     return;
   }
 
@@ -300,6 +358,7 @@ void App::wake(const char* source, bool alreadyPowered) {
   autoZero_.reset();      // never zero on waking: the still period starts from here
   faults_.onWake();
   event("wake", std::string("{\"source\":\"") + source + "\"}");
+  if (live_) startLive();
   restartSeconds();
 }
 
@@ -361,9 +420,30 @@ void App::syncFailed(const char* reason, int status) {
   hal_.log(buf);
 }
 
+void App::setClock(int64_t utcMs, uint64_t uptimeMs) {
+  bool first = !clock_.isSet();
+  clock_.set(utcMs, uptimeMs);
+  if (first) {
+    // Times recorded as seconds since boot are converted once, now.
+    samples_.onClockSet(clock_);
+    events_.onClockSet(clock_);
+    if (!failFirst_.utc && failStreak_ > 0) { failFirst_.t = clock_.utcFromUptimeSeconds(failFirst_.t); failFirst_.utc = true; }
+  }
+}
+
+void App::reportDropped() {
+  const char* why = "";
+  uint32_t dropped = samples_.takeDropped(&why);
+  if (dropped > 0) {
+    char buf[96];
+    snprintf(buf, sizeof(buf), "{\"flag\":\"samples_dropped\",\"count\":%u,\"reason\":\"%s\"}", (unsigned)dropped, why);
+    event("fault", buf);
+  }
+}
+
 // Wi-Fi on, sync time, upload everything stored, fetch commands, Wi-Fi off.
 // Samples are deleted only after the server confirms them.
-bool App::sync() {
+bool App::sync(bool sleeping) {
   lastAttemptMs_ = hal_.nowMs();
   if (!net_.connect()) {
     net_.disconnect();
@@ -374,14 +454,7 @@ bool App::sync() {
   int64_t utcMs = 0;
   if (net_.utcNow(&utcMs)) {
     // Resync at each connection: the clock drifts during sleep.
-    bool first = !clock_.isSet();
-    clock_.set(utcMs, hal_.nowMs());
-    if (first) {
-      // Times recorded as seconds since boot are converted once, now.
-      samples_.onClockSet(clock_);
-      events_.onClockSet(clock_);
-      if (!failFirst_.utc && failStreak_ > 0) { failFirst_.t = clock_.utcFromUptimeSeconds(failFirst_.t); failFirst_.utc = true; }
-    }
+    setClock(utcMs, hal_.nowMs());
   } else if (!clock_.isSet()) {
     // No time at all yet: nothing can be stamped, so nothing can be sent.
     net_.disconnect();
@@ -401,13 +474,7 @@ bool App::sync() {
   bool ok = true;
   int rejected = 0;
   for (uint16_t round = 0; round < cfg_.maxUploadsPerConnection; round++) {
-    const char* why = "";
-    uint32_t dropped = samples_.takeDropped(&why);
-    if (dropped > 0) {
-      char buf[96];
-      snprintf(buf, sizeof(buf), "{\"flag\":\"samples_dropped\",\"count\":%u,\"reason\":\"%s\"}", (unsigned)dropped, why);
-      event("fault", buf);
-    }
+    reportDropped();
 
     std::vector<Sample> block;
     uint32_t blockId = 0;
@@ -420,7 +487,10 @@ bool App::sync() {
     std::vector<Event> sendEvents;
     for (size_t i = 0; i < nEvents; i++) sendEvents.push_back(events_.at(i));
     std::vector<CommandResult> sendResults(results_.begin(), results_.begin() + nResults);
-    std::string body = buildUpload(cfg_.firmware, clock_.utcSecondsAt(hal_.nowMs()), block, sendEvents, sendResults);
+    NowReading reading;
+    bool haveNow = currentReading(sleeping, &reading);
+    std::string body = buildUpload(cfg_.firmware, clock_.utcSecondsAt(hal_.nowMs()), block, sendEvents, sendResults,
+                                   haveNow ? &reading : 0);
 
     std::string replyText;
     int status = net_.post(body, &replyText);
@@ -463,6 +533,138 @@ bool App::sync() {
     failFirst_ = stampAt(clock_, hal_.nowMs());
   }
   return ok;
+}
+
+}  // namespace wl
+
+// ---------------------------------------------------------------- live uploads
+// While awake, Wi-Fi stays on and one upload goes out every uploadIntervalS: the samples not yet
+// confirmed, the events, and the current reading ("now"), in use or not. The upload itself runs in
+// the background (Uplink); this code only hands it a body and later looks at the answer, so the
+// one-sample-a-second loop never waits for the network.
+//
+// Nothing is lost when an upload is slow or fails: samples stay where they are (in memory, and in
+// flash once a block's worth has collected) and go with a later upload. They are deleted only when
+// the server has confirmed them. A repeat is safe: the server keeps one sample per second.
+
+namespace wl {
+
+void App::startLive() {
+  flight_.active = false;
+  liveSent_ = false;
+  offlineNoted_ = false;
+  offlineSinceMs_ = hal_.nowMs();
+  liveRejected_ = 0;
+  uplink_->start();
+}
+
+void App::stopLive() {
+  uplink_->stop();
+  // An upload that was on its way is abandoned. Whatever it carried is still stored and is sent
+  // again by the upload that follows.
+  flight_.active = false;
+}
+
+void App::liveService() {
+  int64_t utcMs = 0;
+  uint64_t atMs = 0;
+  if (uplink_->takeTime(&utcMs, &atMs)) setClock(utcMs, atMs);
+  int status = 0;
+  std::string reply;
+  if (flight_.active && uplink_->takeResult(&status, &reply)) liveResult(status, reply);
+}
+
+void App::liveSend(uint64_t closeMs) {
+  if (flight_.active) return;      // one at a time: the next second looks again
+  if (liveSent_ && closeMs - lastLiveSendMs_ < (uint64_t)cfg_.uploadIntervalS * 1000u) return;
+  if (!clock_.isSet()) return;     // nothing can be stamped yet; the background is fetching the time
+  if (!uplink_->online()) {
+    // Wi-Fi is down (or still joining): keep sampling and storing. One note, not one a second.
+    if (!offlineNoted_ && hal_.nowMs() - offlineSinceMs_ >= (uint64_t)cfg_.liveOfflineAfterS * 1000u) {
+      offlineNoted_ = true;
+      syncFailed("wifi", 0);
+    }
+    return;
+  }
+  offlineNoted_ = false;
+  offlineSinceMs_ = hal_.nowMs();
+  reportDropped();
+
+  // Oldest first: a block left in flash by an outage, then what is in memory.
+  std::vector<Sample> block;
+  uint32_t blockId = 0;
+  flight_.kind = FLIGHT_NOTHING;
+  if (samples_.loadOldest(&blockId, &block)) flight_.kind = FLIGHT_BLOCK;
+  else if (samples_.copyPending(&block)) flight_.kind = FLIGHT_MEMORY;
+  flight_.blockId = blockId;
+  flight_.samples = block.size();
+  flight_.seals = samples_.seals();
+  flight_.events = events_.size() < cfg_.maxEventsPerUpload ? events_.size() : cfg_.maxEventsPerUpload;
+  flight_.eventsLost = events_.lost();
+  flight_.results = results_.size();
+
+  std::vector<Event> sendEvents;
+  for (size_t i = 0; i < flight_.events; i++) sendEvents.push_back(events_.at(i));
+  NowReading reading;
+  bool haveNow = currentReading(false, &reading);
+  std::string body = buildUpload(cfg_.firmware, clock_.utcSecondsAt(hal_.nowMs()), block, sendEvents, results_,
+                                 haveNow ? &reading : 0);
+  if (!uplink_->send(body)) return;   // not taken; nothing changed, try again next second
+  flight_.active = true;
+  liveSent_ = true;
+  lastLiveSendMs_ = closeMs;
+}
+
+void App::liveResult(int status, const std::string& replyText) {
+  flight_.active = false;
+  // Events pushed out of a full queue while the upload was on its way are no longer at the front.
+  uint32_t lostSince = events_.lost() - flight_.eventsLost;
+  size_t sentEvents = flight_.events > lostSince ? flight_.events - lostSince : 0;
+  size_t sentResults = flight_.results < results_.size() ? flight_.results : results_.size();
+  // Memory that was written to flash meanwhile is now a block: it is sent again from there.
+  bool memoryStill = flight_.kind == FLIGHT_MEMORY && samples_.seals() == flight_.seals;
+
+  Reply reply;
+  if (status == 200 && parseReply(replyText, &reply) && reply.accepted == flight_.samples) {
+    // The server confirmed these samples: only now are they deleted.
+    if (flight_.kind == FLIGHT_BLOCK) samples_.confirmOldest(flight_.blockId);
+    else if (memoryStill) samples_.confirmPending(flight_.samples);
+    events_.removeFirst(sentEvents);
+    results_.erase(results_.begin(), results_.begin() + sentResults);
+    liveRejected_ = 0;
+    if (failStreak_ > 0) {
+      // One summary of the failed attempts, sent with the next upload.
+      char buf[120];
+      snprintf(buf, sizeof(buf), "{\"flag\":\"upload_failed\",\"attempts\":%u,\"reason\":%s,\"status\":%d}",
+               (unsigned)failStreak_, jsonString(failReason_).c_str(), failStatus_);
+      events_.add(failFirst_, "fault", buf);
+      failStreak_ = 0;
+    }
+    if (!reply.commands.empty()) {
+      // The app's Zero watches the readings for steadyCheckMs. That is the one thing that holds
+      // the sampling loop here; the seconds start again afterwards.
+      uint64_t before = hal_.nowMs();
+      handleCommands(reply);
+      if (hal_.nowMs() - before > 200u) restartSeconds();
+    }
+    return;
+  }
+  bool carried = flight_.samples > 0 || sentEvents > 0 || sentResults > 0;
+  if ((status == 400 || status == 413) && carried && liveRejected_ < 3) {
+    liveRejected_++;
+    // The server says this body can never be stored. Sending it again would block everything
+    // behind it, so it is dropped and the loss is reported (as the 5-minute upload does).
+    if (flight_.kind == FLIGHT_BLOCK) samples_.rejectOldest(flight_.blockId);
+    else if (memoryStill) samples_.rejectPending(flight_.samples);
+    events_.removeFirst(sentEvents);
+    results_.erase(results_.begin(), results_.begin() + sentResults);
+    char buf[80];
+    snprintf(buf, sizeof(buf), "{\"flag\":\"upload_rejected\",\"status\":%d}", status);
+    event("fault", buf);
+    return;
+  }
+  // Slow, lost or refused for now: everything stays stored and goes with the next upload.
+  syncFailed(status == 200 ? "bad_reply" : "http", status);
 }
 
 }  // namespace wl

@@ -23,7 +23,9 @@ struct Config {
   float inUseMinLb;              // ... or either back leg over this
 
   // Plan section 6, normal operation and sleep.
-  uint32_t batchIntervalS;       // upload this often during use
+  uint32_t uploadIntervalS;      // upload this often while awake. 300: the plan (Wi-Fi off in between). 1: live
+  uint32_t keepWifiBelowS;       // an upload interval under this keeps Wi-Fi on and uploads in the background (live)
+  uint32_t liveOfflineAfterS;    // live: Wi-Fi not joined for this long counts as a failed upload (joining takes a few seconds)
   uint32_t sleepAfterIdleS;      // sleep after this long with no use
   uint32_t loadPollS;            // asleep: check the load cells this often
   uint32_t checkInIntervalS;     // asleep: connect this often with nothing to send
@@ -52,6 +54,9 @@ struct Config {
   uint16_t maxEvents;            // events kept in memory until sent
   uint16_t maxEventsPerUpload;
   uint16_t maxUploadsPerConnection;
+
+  // Live uploads: Wi-Fi stays on while awake and uploads run beside the sampling loop.
+  bool live() const { return uploadIntervalS < keepWifiBelowS; }
 
   // Used until the calibrate mode has saved a real factor.
   float defaultCountsPerLb;

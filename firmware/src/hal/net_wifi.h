@@ -4,6 +4,10 @@
 
 #include <walker_logic.h>
 
+// Asks the time servers and waits up to NTP_TIMEOUT_MS. Wi-Fi must be joined. Also used by the live
+// upload task (uplink_task.cpp); the two never run at the same time.
+bool wifiFetchUtc(int64_t* utcMs);
+
 class WifiNet : public wl::Net {
  public:
   // url must start with https://

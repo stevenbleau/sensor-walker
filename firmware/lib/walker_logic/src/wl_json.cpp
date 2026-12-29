@@ -55,7 +55,8 @@ std::string jsonString(const std::string& text) {
 std::string buildUpload(const char* firmware, uint32_t sentAtUtc,
                         const std::vector<Sample>& samples,
                         const std::vector<Event>& events,
-                        const std::vector<CommandResult>& results) {
+                        const std::vector<CommandResult>& results,
+                        const NowReading* now) {
   std::string out;
   out.reserve(96 + samples.size() * 64 + events.size() * 120 + results.size() * 160);
   out += "{\"firmware\":";
@@ -100,7 +101,25 @@ std::string buildUpload(const char* firmware, uint32_t sentAtUtc,
     out += r.result.empty() ? "{}" : r.result;
     out += '}';
   }
-  out += "]}";
+  out += "]";
+  if (now) {
+    out += ",\"now\":{\"t\":\"";
+    out += isoTime(now->t);
+    out += "\",\"l\":";
+    out += tenthsText(now->l10);
+    out += ",\"r\":";
+    out += tenthsText(now->r10);
+    snprintf(buf, sizeof(buf), ",\"lc\":%u,\"rc\":%u", (unsigned)now->lc, (unsigned)now->rc);
+    out += buf;
+    out += ",\"in_use\":";
+    out += now->inUse ? "true" : "false";
+    out += ",\"moving\":";
+    out += now->moving ? "true" : "false";
+    out += ",\"sleeping\":";
+    out += now->sleeping ? "true" : "false";
+    out += "}";
+  }
+  out += "}";
   return out;
 }
 

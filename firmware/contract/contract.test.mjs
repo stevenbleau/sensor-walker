@@ -5,7 +5,8 @@
 // to the local `ingest` function exactly as the board would, and checks docs/database.md:
 //   1. every upload is answered 200 with all its samples accepted
 //   2. repeating the same uploads does not double the distance
-//   3. a `zero` command comes back, the firmware's own parser reads it, and the result the firmware
+//   3. the current reading (`now`) is in every upload and the server keeps the newest (live feed)
+//   4. a `zero` command comes back, the firmware's own parser reads it, and the result the firmware
 //      builds for it is accepted
 // No board is involved. This is not a hardware test.
 
@@ -71,7 +72,12 @@ test("one wheel sensor: the firmware's uploads are accepted and give the right d
   // The body is exactly the documented shape.
   for (const body of fw.uploads) {
     const b = JSON.parse(body);
-    assert.deepEqual(Object.keys(b), ["firmware", "sent_at", "samples", "events", "command_results"]);
+    assert.deepEqual(Object.keys(b), ["firmware", "sent_at", "samples", "events", "command_results", "now"]);
+    // The current reading (live feed): in every upload, in use or not.
+    assert.deepEqual(Object.keys(b.now), ["t", "l", "r", "lc", "rc", "in_use", "moving", "sleeping"]);
+    assert.match(b.now.t, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    for (const key of ["in_use", "moving", "sleeping"]) assert.equal(typeof b.now[key], "boolean");
+    assert.equal(b.now.rc, 0);
     assert.equal(b.firmware, version);
     assert.match(b.sent_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     for (const s of b.samples) {
@@ -104,11 +110,28 @@ test("one wheel sensor: the firmware's uploads are accepted and give the right d
   for (const type of ["boot", "zero", "sleep"]) assert.ok(types.includes(type), `no ${type} event stored`);
   assert.equal(first.events.find((e) => e.type === "boot").data.wheel_sensors, 1);
 
+  // Live uploads: about one a second while awake, each with the samples since the last one.
+  assert.ok(fw.uploads.length >= 150, `one upload a second for 90 s of walking and 2 minutes idle, got ${fw.uploads.length}`);
+  const sizes = fw.uploads.map((u) => JSON.parse(u).samples.length);
+  assert.ok(sizes.filter((n) => n === 1).length >= 85, "most uploads during the walk carry that second's one sample");
+  // The server keeps the newest current reading, and the last upload said the walker was going to sleep.
+  const nows = fw.uploads.map((u) => JSON.parse(u).now);
+  assert.equal(nows.at(-1).sleeping, true);
+  assert.ok(nows.slice(0, -1).every((n) => n.sleeping === false));
+  assert.ok(nows.some((n) => n.moving && n.in_use && n.lc >= 9 && n.l > 29));
+  const live = (await db.query("select * from public.walker_live where walker_id = $1", [walker.id])).rows[0];
+  assert.equal(live.t.getTime(), Date.parse(nows.at(-1).t));
+  assert.deepEqual([live.sleeping, live.in_use, live.moving], [true, false, false]);
+  assert.equal(live.asleep_since.getTime(), Date.parse(nows.at(-1).t));
+
   // The same uploads again (the walker missed the replies): still 200, nothing changes.
   await postAll(walker, fw.uploads);
   const again = await totals(db, walker.id);
   assert.deepEqual(again, first);
   assert.equal(again.walks[0].distance_mm, leftCounts * 50, "a repeat doubled the distance");
+  // Replaying old readings never puts an older one back as the current reading.
+  const liveAgain = (await db.query("select t, sleeping, asleep_since from public.walker_live where walker_id = $1", [walker.id])).rows[0];
+  assert.deepEqual(liveAgain, { t: live.t, sleeping: true, asleep_since: live.asleep_since });
 });
 
 test("two wheel sensors: both counts are sent and the distance is their average", async () => {

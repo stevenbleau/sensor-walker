@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Plan section 10, milestone 4: "All build modes compile."
-// Compiles bench, calibrate, powerbank_test and production for the ESP32, twice: with the wheel
-// sensor count in firmware/include/config.h (1), and with 2, so both settings are known to build.
+// Compiles bench, calibrate, powerbank_test and production for the ESP32, three times: with two
+// wheel sensors and the plan's 5-minute uploads, with two wheel sensors and live uploads, and with
+// firmware/include/config.h as it is (one sensor, live uploads), so every setting is known to build.
 // Compiling proves nothing about how the firmware behaves on a board.
 //
 // Usage: node scripts/firmware-build.mjs
@@ -31,6 +32,7 @@ function build(label, extraEnv) {
 
 console.log("Compiling every build mode for esp32dev:");
 // The config.h build goes last, so the build folder is left holding what would be flashed.
+build("WHEEL_SENSORS=2, UPLOAD_INTERVAL_S=300", { PLATFORMIO_BUILD_FLAGS: "-DWHEEL_SENSORS=2 -DUPLOAD_INTERVAL_S=300" });
 build("WHEEL_SENSORS=2", { PLATFORMIO_BUILD_FLAGS: "-DWHEEL_SENSORS=2" });
-build("WHEEL_SENSORS as in config.h", {});
-console.log("All four modes compile with one and with two wheel sensors.");
+build("config.h as it is", {});
+console.log("All four modes compile with one and with two wheel sensors, with live and with 5-minute uploads.");
