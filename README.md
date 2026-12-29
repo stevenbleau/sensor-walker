@@ -8,7 +8,11 @@ It is not a medical device.
 - Database and upload contract: `docs/database.md`.
 - Simulated data (fake device, one-year history, local login): `docs/simulator.md`.
 - Web app (run it locally, what is not built yet): `docs/web.md`.
+- Firmware (layout, tests, what could not be tested without a board): `docs/firmware.md`.
+- Bench day: wiring `docs/wiring.md`, step by step `docs/bench.md`, hosted Supabase project `docs/hosted.md`.
 
-Built so far: milestone 1 (database and ingest, running locally), milestone 2 (simulator) and
-milestone 3 (web app on simulated data, local only). `npm install`, then `npm run check:m1`,
-`npm run check:m2` and `npm run check:m3`, in that order.
+Built so far: milestone 1 (database and ingest, running locally), milestone 2 (simulator),
+milestone 3 (web app on simulated data, local only) and milestone 4 (firmware logic, tested without
+hardware; nothing has run on a real board yet). `npm install`, then `npm run check:m1`,
+`npm run check:m2`, `npm run check:m4` and `npm run check:m3`. Run `check:m3` last: it leaves the
+simulated year loaded.

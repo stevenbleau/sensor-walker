@@ -21,6 +21,7 @@
     "check:m2": "npm run db:start && npm run db:reset && npm run test:m2",
     "web:env": "node scripts/web-env.mjs",
     "web:dev": "node scripts/web-env.mjs && vite --config web/vite.config.ts",
+    "web:hosted": "vite --config web/vite.config.ts --mode hosted --port 5174",
     "web:build": "tsc -p web/tsconfig.json && vite build --config web/vite.config.ts",
     "web:secrets": "node scripts/check-web-secrets.mjs",
     "test:m3:unit": "vitest run --config web/vitest.config.ts",

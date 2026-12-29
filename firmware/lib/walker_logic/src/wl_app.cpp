@@ -430,6 +430,10 @@ bool App::sync() {
       if (haveBlock) samples_.confirmOldest(blockId);
       events_.removeFirst(nEvents);
       results_.erase(results_.begin(), results_.begin() + nResults);
+      char said[96];
+      snprintf(said, sizeof(said), "upload accepted: %u samples, %u events, %u commands", (unsigned)block.size(),
+               (unsigned)nEvents, (unsigned)reply.commands.size());
+      hal_.log(said);
       handleCommands(reply);
       continue;
     }

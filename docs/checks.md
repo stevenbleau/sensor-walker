@@ -54,8 +54,9 @@ the tests in `simulator/tests/` in order. About 3 minutes: the last file loads t
 and resets the database once.
 `npm run check:m1` still passes on the same migrations.
 
-The last two test files delete all simulated data, so the database is clean afterwards, and the
-local login's password file is gone: the next load generates a new password (`docs/simulator.md`).
+The last two test files delete all simulated data, so the database is clean afterwards. The local
+login's saved password is kept (milestone 4): the next load brings the user back with the same
+password (`docs/simulator.md`).
 For milestone 3, run `npm run check:m3` or `npm run sim:year` to put the simulated year (and the local login) back.
 
 | Acceptance check (plan section 10, milestone 2) | Test file |
@@ -85,8 +86,8 @@ the simulated year (`npm run sim:year`), writes the web app's local settings, bu
 runs every milestone 3 test. About 2 minutes, of which the browser tests are about 1 minute 30 seconds. It leaves the
 simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
 
-Order matters when running all three: `npm run check:m2` ends by deleting all simulated data. Run
-`check:m1`, then `check:m2`, then `check:m3` last (or `npm run sim:year` after `check:m2`).
+Order matters: `npm run check:m2` ends by deleting all simulated data and `npm run check:m4` resets the
+database. Run `check:m1`, `check:m2`, `check:m4`, then `check:m3` last (or `npm run sim:year` afterwards).
 
 The browser tests run the built app in Chromium (Playwright), served under `/sensor-walker/` the way
 GitHub Pages would serve it, with the browser's clock set to Tokyo time so that any use of the
@@ -178,6 +179,60 @@ the headline and the per-minute bars and table are, and the rolling arithmetic i
 | `npm run web:secrets` | Fails if a secret key is in `web/dist/` |
 | `npm run test:m3` | Runs the milestone 3 tests without resetting (needs the simulated year and a build) |
 | `npm run shots:m3` | Screenshots of every view and state at 390 and 1440 into `qa/report/` (git-ignored), named `m3-<nn>-<what>-<phone or wide>.png`. The plain names show the default, Distance, as the headline; Weight and Speed as the headline are `m3-<nn>-weight-…` and `m3-<nn>-speed-…`; the sizes in between are `m3-size-<600, 768, 1024 or 1280>-<what>.png` |
+
+## Milestone 4: firmware logic, tested without hardware
+
+```
+npm run check:m4
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, then
+runs: the firmware's unit tests on the laptop, a compile of all four build modes (with 2 wheel sensors
+and with 1), the contract test against the local `ingest`, the wheel sensor database and web tests, the
+script tests, and the firmware secrets check. About 3 minutes once PlatformIO has its tools; the first
+run downloads them.
+
+It needs PlatformIO Core (`pio`) installed (`docs/bench.md`). It leaves the database without simulated
+data, so run `npm run check:m3` after it. Order for all checks: `check:m1`, `check:m2`, `check:m4`,
+then `check:m3` last.
+
+**No hardware test is part of this, and none has been run.** Only Steven runs those
+(`docs/bench.md`, results sheet). What could not be tested without a board: `docs/firmware.md`.
+
+| Acceptance check (plan section 10, milestone 4) | Test |
+| --- | --- |
+| Unit tests cover in-use detection | `firmware/test/test_logic/test_main.cpp`, tests named `in_use_*` (4), `sampling_*` (2), `pulses_*` (3) |
+| Unit tests cover zeroing rules | same file, `zero_*` (5), `commands_zero_*` (2) |
+| Unit tests cover batching | same file, `batching_*` (3) |
+| Unit tests cover retry | same file, `retry_*` (5) |
+| Unit tests cover time correction | same file, `time_*` (5) |
+| Unit tests cover sleep decisions | same file, `sleep_*` (7) |
+| All build modes compile: `bench`, `calibrate`, `powerbank_test`, `production` | `scripts/firmware-build.mjs` (`npm run test:m4:build`): each mode with `WHEEL_SENSORS` 2 and 1 |
+
+| Also asked for (Steven, 2026-12-28) | Test |
+| --- | --- |
+| One wheel sensor in the firmware: only that pin counts and wakes, the unused count is 0, the wheel mismatch fault is never raised | `test_main.cpp`: `wheels_one_sensor_only_that_pin_counts_and_wakes`, `wheels_one_sensor_on_the_right`, `faults_wheel_mismatch_only_with_two_sensors` |
+| Two wheel sensors in the firmware: the plan's behavior | `test_main.cpp`: `wheels_two_sensors_both_count_both_wake_and_a_mismatch_is_a_fault` |
+| `calibrate` distance uses the configured sensor(s) only | `test_main.cpp`: `calibrate_distance_uses_the_configured_sensors_only` |
+| Database: a one-sensor walker gets the right distance; a two-sensor walker is unchanged; a resend does not double it; only 1 or 2 allowed; rebuild after a change | `supabase/tests/08_wheel_sensors.test.mjs` |
+| Web app's Latest view divides by the walker's setting | `web/tests/unit/wheel-sensors.test.ts` |
+| Contract: the firmware's payload builder (laptop build) posts to the local `ingest` and gets 200 with every sample accepted; a repeat does not double distance; a `zero` command comes back, the firmware's parser reads it, and its result is accepted | `firmware/contract/contract.test.mjs` |
+| The firmware version is sent as `firmware` | `test_main.cpp`: `upload_sends_the_firmware_version_and_boot_event`, `json_upload_is_exactly_the_contract`; and the contract test |
+| Commands, faults, upload JSON, block format, power bank run arithmetic | `test_main.cpp`: `commands_*`, `faults_*`, `json_*`, `powerbank_run_history`, `calibrate_counts_per_pound` |
+| `walker:add` adds a real walker with only the token's hash stored, links it by email, prints the token once, writes no file, never prints a secret key, and uses the project the environment file points at | `scripts/tests/add-walker.test.mjs` |
+| No secret in the repository: `secrets.h` ignored and untracked, the example holds placeholders only, no token, Wi-Fi value or secret key in a tracked file | `npm run firmware:secrets` (`scripts/check-firmware-secrets.mjs`), itself tested by `scripts/tests/firmware-secrets.test.mjs` |
+| `sim:delete` and `check:m2` keep the saved login's password | `simulator/tests/05_stable_login.test.mjs` (`sim:delete keeps the saved password…`, and the last test), `simulator/tests/04_label_delete.test.mjs`; run by `npm run check:m2` |
+
+| Command | What it does |
+| --- | --- |
+| `npm run test:m4:unit` | The 54 firmware logic tests (`pio test -e native -d firmware`) |
+| `npm run test:m4:build` | Compiles the four modes, with 2 and with 1 wheel sensor |
+| `npm run test:m4:contract` | The contract test (needs the local stack) |
+| `npm run test:m4:db` | The wheel sensor database and web tests |
+| `npm run test:m4:scripts` | The `walker:add` and secrets check tests |
+| `npm run firmware:secrets` | The secrets check on the tracked files |
+| `npm run walker:add -- …` | Adds a real walker (`docs/hosted.md`) |
+| `npm run web:hosted` | Serves the web app on port 5174 against a hosted project (`docs/hosted.md`). Written, not run |
 
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 
