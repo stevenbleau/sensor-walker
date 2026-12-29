@@ -209,6 +209,8 @@ function Signed({ session, online }: { session: Session; online: boolean }) {
                 </label>
               )}
             </div>
+            {/* The Live page puts its status line here, under the title (web/src/views/Live.tsx). Empty on the other pages. */}
+            <div className="page-head-status" id="page-head-status" />
           </header>
 
           {!online && <OfflineBanner />}

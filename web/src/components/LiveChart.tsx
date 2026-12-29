@@ -2,7 +2,7 @@
 // lines on ONE scale from zero. A second with no reading is left open: lines are never joined
 // across a gap and a missing value is never drawn as zero. Sizes are the app's line chart's
 // (docs/design-spec.md): a 36 px scale column, the plot 160 high and 8 px from it, 2 px lines.
-// The numbers themselves are on the page above the chart; pointing at the chart reads out a second.
+// The numbers themselves are on the page beside the chart; pointing at the chart reads out a second.
 
 import { useRef, useState, type PointerEvent } from "react";
 import { useWidth } from "../hooks";
@@ -77,7 +77,7 @@ export function LiveChart({ series, fromMs, toMs, atLeast, unit, decimals, timeT
         <svg
           width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel} data-testid={testId}
           data-points={leadPoints.length} data-runs={lead ? lead.runs.length : 0} data-last-t={last ? last.tMs : ""} data-to={Math.round(toMs)}
-          data-last-x={last ? x(last.tMs).toFixed(1) : ""} data-max={scale.max}
+          data-last-x={last ? x(last.tMs).toFixed(1) : ""} data-last-value={last ? last.value : ""} data-max={scale.max}
         >
           {scale.ticks.map((t) => (
             <g key={t}>

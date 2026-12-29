@@ -1,11 +1,14 @@
 // The Live page (Steven, 2026-12-29): what the walker is reading right now, a second at a time.
 // The page asks the database once a second while the tab is in view (docs/web.md says why this and
 // not a push channel), stops when the tab is hidden and reads everything again when it comes back.
+// The status line sits in the page header, under the title. Three charts cover the last two minutes:
+// distance, speed, weight (the order of the metric switch on Trends).
 // Ages come from the database's clock, never this device's. A reading is shown as current only
 // while it is a few seconds old; after that every number is marked as the last known reading.
 // Nothing here says what a number means: no advice, no judgment.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Legend } from "../components/Chart";
 import { LiveChart, type LiveSeries } from "../components/LiveChart";
 import { Card, ErrorState, Kicker, Loading, Metric, Stat } from "../components/ui";
@@ -13,9 +16,9 @@ import { config } from "../config";
 import { useApp } from "../context";
 import { fetchLiveFeed } from "../data/queries";
 import { secondPoints, type SampleRow } from "../lib/aggregate";
-import { DASH, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
+import { DASH, distanceIn, distanceTextIn, distanceUnitFor, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, trailingSpeedMmPerS, walkInProgress,
+  clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, statusLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
   type LiveFeed, type LiveState,
 } from "../lib/live";
 
@@ -98,6 +101,13 @@ function timeWithSeconds(ms: number, timeZone: string): string {
   return fmtTime(ms, timeZone).replace(/ (am|pm)$/, `:${seconds} $1`);
 }
 
+/** Puts the status line in the page header, under the "Live" title (the slot is in App.tsx). */
+function HeaderStatus({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById("page-head-status")), []);
+  return slot ? createPortal(children, slot) : null;
+}
+
 export function LivePage() {
   const { walker, today, factor, estimated, online, appConfig } = useApp();
   const { held, error, missing, nowAt } = useLiveFeed(walker.id);
@@ -145,7 +155,14 @@ export function LivePage() {
   const speedSeries: LiveSeries[] = [
     { key: "speed", label: "Speed", className: "chart-series", points: points.map((p, i) => ({ tMs: p.tMs, value: speeds[i] === null ? null : mmPerSToMph(speeds[i] as number) })) },
   ];
-  const inWindow = points.filter((p) => p.tMs >= fromMs).length;
+  // Distance covered within the window: from 0 at its left edge, one unit for the whole chart.
+  const covered = windowDistanceMm(points, fromMs);
+  const coveredMm = covered.length ? covered[covered.length - 1].mm : 0;
+  const distanceUnit = distanceUnitFor(coveredMm);
+  const distanceSeries: LiveSeries[] = [
+    { key: "distance", label: "Distance", className: "chart-series", points: covered.map((p) => ({ tMs: p.tMs, value: distanceIn(p.mm, distanceUnit) })) },
+  ];
+  const inWindow = covered.length;
 
   // ---- today (sums first, divide last)
   const t = feed.today;
@@ -153,34 +170,27 @@ export function LivePage() {
   const todayAvg = todayWalking > 0 ? ((Number(t.weight_sum_left_lb) + Number(t.weight_sum_right_lb)) * factor) / todayWalking : null;
   const todayDistance = fmtDistance(Number(t.distance_mm));
 
-  const title: Record<LiveState, string> = {
-    live: "Live",
-    awake: "Awake, not in use",
-    asleep: live?.asleep_since ? `Asleep since ${when(Date.parse(live.asleep_since))}` : "Asleep",
-    stale: `No update for ${agoWords(ageSeconds)}`,
-    never: feed.last_seen_at ? "No live reading yet" : "Never heard from this walker",
-    unreachable: "This page is not getting updates",
-  };
-  const note: Record<LiveState, string> = {
-    live: `Updated ${agoWords(ageSeconds)} ago. The walker sends a reading every second while it is awake.`,
-    awake: `Updated ${agoWords(ageSeconds)} ago. Nothing is recorded until the walker is in use.`,
-    asleep: "The walker sleeps when it has not been used for a while and wakes when it is used.",
-    stale: "The walker may be out of Wi-Fi range or out of power. Readings it takes meanwhile are kept on the walker and arrive when it reconnects.",
-    never: feed.last_seen_at
-      ? `Last check-in ${fmtWhen(Date.parse(feed.last_seen_at), zone, today).replace(/^Today/, "today").replace(/^Yesterday/, "yesterday")}. A reading appears here when the walker is next awake.`
-      : "Nothing has been uploaded yet. A reading appears here when the walker is first switched on and reaches Wi-Fi.",
-    unreachable: `It has not reached the database for ${agoWords(silentSeconds)}. It tries again every second.`,
-  };
+  const status = statusLine(state, {
+    ageSeconds,
+    asleepSince: live?.asleep_since ? fmtWhen(Date.parse(live.asleep_since), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday") : null,
+    lastReadingAt: liveT !== null ? when(liveT) : null,
+    heardBefore: feed.last_seen_at !== null,
+  });
   const lastKnown = live && liveT !== null ? `Last known reading, ${when(liveT)}` : null;
 
   return (
     <div className="stack live" data-testid="live-page" data-state={state} data-reads={held.reads}>
-      <Card className="live-status" testId="live-status-card">
-        <p className="live-state" role="status" data-testid="live-status" data-state={state} data-age={live ? Math.floor(ageSeconds) : ""}>
-          <span className={`live-dot live-dot-${current ? "on" : "off"}`} aria-hidden="true" />{title[state]}
+      {/* The status, in the page header. The line people see counts seconds, so it is hidden from
+          screen readers; they are told the state by the polite region beside it, which changes
+          only when the state does. */}
+      <HeaderStatus>
+        <p className="live-state" aria-hidden="true">
+          <span className={`live-dot live-dot-${current ? "on" : "off"}`} />
+          <span data-testid="live-status" data-state={state} data-age={live ? Math.floor(ageSeconds) : ""}>{status.text}</span>
+          {status.detail && <span className="live-state-detail" data-testid="live-status-detail">{status.detail}</span>}
         </p>
-        <p className="footnote" data-testid="live-status-note">{note[state]}</p>
-      </Card>
+        <p className="sr-only" role="status" aria-live="polite" data-testid="live-status-announce">{status.announce}</p>
+      </HeaderStatus>
 
       <div className="period live-reading">
         <Card className="hero" testId="live-weight-card" label="Weight on the walker">
@@ -217,7 +227,27 @@ export function LivePage() {
             <p className="footnote" data-testid="live-chart-empty">No readings were recorded in the last two minutes. The chart fills in while the walker is in use.</p>
           ) : (
             <div className="visuals live-visuals">
-              <div className="visual">
+              <div className="visual" data-testid="live-visual-distance">
+                <div className="visual-head">
+                  <span>Distance</span>
+                  <span data-testid="live-distance-now" data-value={coveredMm}>{distanceTextIn(coveredMm, distanceUnit)}</span>
+                </div>
+                <LiveChart
+                  series={distanceSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={distanceIn(config.liveChartMinFt * config.mmPerFoot, distanceUnit)}
+                  unit={distanceUnit} decimals={distanceUnit === "ft" ? 0 : 2}
+                  timeText={(ms) => timeWithSeconds(ms, zone)} testId="live-distance-chart"
+                  ariaLabel={`Distance covered over the last two minutes, in ${distanceUnit === "ft" ? "feet" : "miles"}, from zero at the left edge: ${distanceTextIn(coveredMm, distanceUnit)}. Seconds with no reading are left open.`}
+                />
+              </div>
+              <div className="visual" data-testid="live-visual-speed">
+                <div className="visual-head"><span>Speed</span><span>mph</span></div>
+                <LiveChart
+                  series={speedSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={config.liveChartMinMph} unit="mph" decimals={config.speedDecimals}
+                  timeText={(ms) => timeWithSeconds(ms, zone)} testId="live-speed-chart"
+                  ariaLabel="Walking speed over the last two minutes, in miles per hour. Seconds with no walking are left open."
+                />
+              </div>
+              <div className="visual" data-testid="live-visual-weight">
                 <div className="visual-head"><span>Weight</span><span>lb</span></div>
                 <LiveChart
                   series={weightSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={config.liveChartMinLb} unit="lb" decimals={config.weightDecimals}
@@ -226,17 +256,9 @@ export function LivePage() {
                 />
                 <Legend items={[{ swatch: "series", label: "Total" }, { swatch: "ink", label: "Left" }, { swatch: "compare-dashed", label: "Right" }]} />
               </div>
-              <div className="visual">
-                <div className="visual-head"><span>Speed</span><span>mph</span></div>
-                <LiveChart
-                  series={speedSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={config.liveChartMinMph} unit="mph" decimals={config.speedDecimals}
-                  timeText={(ms) => timeWithSeconds(ms, zone)} testId="live-speed-chart"
-                  ariaLabel="Walking speed over the last two minutes, in miles per hour. Seconds with no walking are left open."
-                />
-              </div>
             </div>
           )}
-          <p className="footnote">Seconds with no reading are left open. Speed is drawn only for seconds of walking.</p>
+          <p className="footnote">Seconds with no reading are left open. Distance counts up from the left edge of the chart. Speed is drawn only for seconds of walking.</p>
         </Card>
       </div>
 

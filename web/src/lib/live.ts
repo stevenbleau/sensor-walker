@@ -70,6 +70,44 @@ export function agoWords(seconds: number): string {
   return say(Math.floor(s / 3600), "hour");
 }
 
+export interface StatusWords {
+  /** How long ago the database took the newest reading, in seconds. */
+  ageSeconds: number;
+  /** When the walker said it was going to sleep, as text ("5:07 pm"), or null. */
+  asleepSince: string | null;
+  /** The newest reading's own time, as text ("2:50:57 pm"), or null. */
+  lastReadingAt: string | null;
+  /** The walker has uploaded before, though it has sent no live reading. */
+  heardBefore: boolean;
+}
+
+/**
+ * The header's status line, in three parts.
+ * `text`: the state in a few words. `detail`: the reading's age, only for a current reading over a
+ * second old. `announce`: what a screen reader is told, which changes when the state changes and
+ * never once a second (it carries a clock time where `text` counts seconds).
+ */
+export function statusLine(state: LiveState, w: StatusWords): { text: string; detail: string | null; announce: string } {
+  const age = Math.floor(Math.max(0, w.ageSeconds));
+  const detail = age > 1 ? `updated ${agoWords(age)} ago` : null;
+  switch (state) {
+    case "live": return { text: "Live", detail, announce: "Live" };
+    case "awake": return { text: "Awake, not in use", detail, announce: "Awake, not in use" };
+    case "asleep": {
+      const text = w.asleepSince ? `Asleep since ${w.asleepSince}` : "Asleep";
+      return { text, detail: null, announce: text };
+    }
+    case "stale":
+      return { text: `No update for ${agoWords(age)}`, detail: null, announce: w.lastReadingAt ? `No update since ${w.lastReadingAt}` : "No update" };
+    case "never": {
+      const text = w.heardBefore ? "No live reading yet" : "Not heard from yet";
+      return { text, detail: null, announce: text };
+    }
+    case "unreachable":
+      return { text: "This page is not getting updates", detail: null, announce: "This page is not getting updates" };
+  }
+}
+
 /** Walking time as a running clock: 0:45, 12:05, 1:02:09. */
 export function clockText(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -132,6 +170,23 @@ export function walkInProgress(walk: LiveWalk | null, live: LiveRow | null, walk
 }
 
 export interface TimePoint { tMs: number; value: number | null }
+
+/**
+ * Distance covered within the window, in millimeters: 0 at the window's left edge, then each
+ * recorded second adds its own distance (the same per-second distance as everywhere else, from
+ * `secondPoints`). It climbs while the wheels count and stays level while they do not. Only
+ * recorded seconds get a point, so a second with no reading stays a gap in the line.
+ */
+export function windowDistanceMm(points: SecondPoint[], fromMs: number): { tMs: number; mm: number }[] {
+  let mm = 0;
+  const out: { tMs: number; mm: number }[] = [];
+  for (const p of points) {
+    if (p.tMs < fromMs) continue;
+    mm += p.distanceMm;
+    out.push({ tMs: p.tMs, mm });
+  }
+  return out;
+}
 
 /**
  * Runs of consecutive seconds that all have a value. A missing second, or a second with no value,

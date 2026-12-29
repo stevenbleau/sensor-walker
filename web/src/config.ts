@@ -48,6 +48,7 @@ export const config = {
   /** Live page: the smallest top of the chart axes, so a few pounds or a slow step do not fill the chart. [assumed] */
   liveChartMinLb: 20,
   liveChartMinMph: 1,
+  liveChartMinFt: 30,
   /**
    * Plan section 5, normal variation: measured in the repeatability test (milestone 7).
    * Null until the owner supplies it; then shown as a note by the weight.

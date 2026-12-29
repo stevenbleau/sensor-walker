@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { secondPoints, type SampleRow } from "../../src/lib/aggregate";
 import {
-  agoWords, clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, runs, trailingSpeedMmPerS, walkInProgress, zeroScale,
+  agoWords, clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, runs, statusLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
   type LiveRow,
 } from "../../src/lib/live";
 
@@ -29,6 +29,37 @@ describe("the state of the feed", () => {
   });
   it("only live and awake show numbers as current", () => {
     expect((["live", "awake", "asleep", "stale", "never", "unreachable"] as const).filter(isCurrent)).toEqual(["live", "awake"]);
+  });
+});
+
+describe("the header's status line", () => {
+  const words = { ageSeconds: 0, asleepSince: "5:07 pm", lastReadingAt: "2:50:57 pm", heardBefore: false };
+  const line = (state: Parameters<typeof statusLine>[0], over: Partial<typeof words> = {}) => statusLine(state, { ...words, ...over });
+  it("names every state in a few words", () => {
+    expect(line("live").text).toBe("Live");
+    expect(line("awake").text).toBe("Awake, not in use");
+    expect(line("asleep").text).toBe("Asleep since 5:07 pm");
+    expect(line("asleep", { asleepSince: null }).text).toBe("Asleep");
+    expect(line("stale", { ageSeconds: 12.9 }).text).toBe("No update for 12 seconds");
+    expect(line("stale", { ageSeconds: 200 }).text).toBe("No update for 3 minutes");
+    expect(line("never").text).toBe("Not heard from yet");
+    expect(line("never", { heardBefore: true }).text).toBe("No live reading yet");
+    expect(line("unreachable").text).toBe("This page is not getting updates");
+  });
+  it("gives a current reading's age only when it is over a second old", () => {
+    expect([0, 0.9, 1, 1.99].map((ageSeconds) => line("live", { ageSeconds }).detail)).toEqual([null, null, null, null]);
+    expect(line("live", { ageSeconds: 2 }).detail).toBe("updated 2 seconds ago");
+    expect(line("awake", { ageSeconds: 4.7 }).detail).toBe("updated 4 seconds ago");
+    for (const state of ["asleep", "stale", "never", "unreachable"] as const) expect(line(state, { ageSeconds: 30 }).detail, state).toBeNull();
+  });
+  it("tells a screen reader the state, in words that do not change from one second to the next", () => {
+    for (const state of ["live", "awake", "asleep", "stale", "never", "unreachable"] as const) {
+      expect(line(state, { ageSeconds: 7 }).announce, state).toBe(line(state, { ageSeconds: 8 }).announce);
+      expect(line(state, { ageSeconds: 7 }).announce, state).not.toBe("");
+    }
+    expect(line("stale", { ageSeconds: 7 }).announce).toBe("No update since 2:50:57 pm");
+    expect(line("live", { ageSeconds: 3 }).announce).toBe("Live");
+    expect(line("asleep").announce).toBe("Asleep since 5:07 pm");
   });
 });
 
@@ -83,6 +114,31 @@ describe("speed", () => {
     expect(currentSpeedMmPerS(null, p, v)).toBeNull();
     expect(currentSpeedMmPerS(row({ t: at(20) }), p, v)).toBeNull();
     expect(currentSpeedMmPerS(row(), [], [])).toBeNull();
+  });
+});
+
+describe("distance covered within the window", () => {
+  // Two wheel sensors, 50 mm a count: (6 + 7) / 2 x 50 = 325 mm in a walking second.
+  it("starts from 0 at the window's left edge, climbs while walking and stays level while not", () => {
+    // Seconds 0 to 2 walking, 3 and 4 in use with no counts, 5 walking twice as fast.
+    const p = secondPoints([sample(0), sample(1), sample(2), sample(3, 0, 0), sample(4, 0, 0), sample(5, 12, 14)], 3, 50, 1, 2);
+    expect(windowDistanceMm(p, T0).map((d) => d.mm)).toEqual([325, 650, 975, 975, 975, 1625]);
+    // The window has moved on two seconds: what was walked before its left edge is not in it.
+    expect(windowDistanceMm(p, T0 + 2000).map((d) => d.mm)).toEqual([325, 325, 325, 975]);
+    expect(windowDistanceMm(p, T0 + 2000)[0].tMs).toBe(T0 + 2000);
+    expect(windowDistanceMm([], T0)).toEqual([]);
+  });
+  it("uses the walker's number of wheel sensors and distance per count, as everywhere else", () => {
+    // One sensor, 48 mm a count: 6 counts = 288 mm a second.
+    const one = secondPoints([sample(0, 6, 0), sample(1, 6, 0)], 3, 48, 1, 1);
+    expect(windowDistanceMm(one, T0).map((d) => d.mm)).toEqual([288, 576]);
+  });
+  it("a second with no reading gets no point: the line has a gap and picks up at the same level", () => {
+    const p = secondPoints([sample(0), sample(1), sample(5), sample(6)], 3, 50, 1, 2);
+    const d = windowDistanceMm(p, T0);
+    expect(d.map((x) => x.tMs - T0)).toEqual([0, 1000, 5000, 6000]);
+    const drawn = runs(d.map((x) => ({ tMs: x.tMs, value: x.mm })));
+    expect(drawn.map((run) => run.map((x) => x.value))).toEqual([[325, 650], [975, 1300]]);
   });
 });
 

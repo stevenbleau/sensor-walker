@@ -1,5 +1,6 @@
 // The Live page (Steven, 2026-12-29), driven through the local `ingest` function exactly as a
-// device uploads: every state, numbers equal to what was sent, the chart advancing, gaps left open,
+// device uploads: every state named in the page header (there is no status card), three charts
+// (distance, speed, weight), numbers equal to what was sent, the charts advancing, gaps left open,
 // a stale feed marked stale, a walker never heard from, the tab hidden and shown again, the nav and
 // the landing route, and the live fake device (`npm run sim:live`) feeding the page.
 // Runs at 390 and at 1440. Expected numbers are written out by hand from what the test sent.
@@ -96,6 +97,50 @@ async function feed(token: string, seconds: number, state: NowState): Promise<nu
 }
 
 const status = (page: Page) => page.getByTestId("live-status");
+const announced = (page: Page) => page.getByTestId("live-status-announce");
+
+/**
+ * The status is one line in the page header under the "Live" title, not a card; a screen reader is
+ * told it by a polite live region in the same place; and the header still holds the walker's label
+ * (a phone shows it there) and the "Simulated data" tag, nothing overlapping or cut off.
+ */
+async function statusInHeader(page: Page, what: string) {
+  await expect(page.getByTestId("live-status-card"), what).toHaveCount(0);
+  await expect(page.getByTestId("live-status-note"), what).toHaveCount(0);
+  await expect(page.locator("header.page-head").getByTestId("live-status"), what).toBeVisible();
+  await expect(page.locator("header.page-head [role=status]"), what).toHaveCount(1);
+  await expect(announced(page), what).toHaveAttribute("role", "status");
+  await expect(announced(page), what).toHaveAttribute("aria-live", "polite");
+  await expect(page.locator("header.page-head .live-dot"), what).toBeVisible();
+  const problems = await page.evaluate(() => {
+    const out: string[] = [];
+    const box = (sel: string) => document.querySelector(sel)?.getBoundingClientRect() ?? null;
+    const head = box("header.page-head")!;
+    const title = box("header.page-head h1")!;
+    const line = box("header.page-head .live-state")!;
+    const cards = box("[data-testid=live-weight-card]")!;
+    const shown = (r: DOMRect | null): r is DOMRect => !!r && r.width > 0 && r.height > 0;
+    const label = box("[data-testid=walker-label]");
+    const tag = box("[data-testid=simulated-label]");
+    if (line.top < title.bottom - 1) out.push("the status is not under the title");
+    if (line.top - title.bottom > 12) out.push(`the status is ${Math.round(line.top - title.bottom)} px under the title`);
+    if (line.bottom > cards.top) out.push("the status runs into the cards");
+    if (line.height > 26) out.push(`the status takes ${Math.round(line.height)} px: more than one line`);
+    for (const [name, r] of [["status", line], ["walker label", label], ["simulated tag", tag]] as const) {
+      if (!shown(r)) continue;
+      if (r.left < head.left - 1 || r.right > head.right + 1) out.push(`${name} runs outside the header`);
+      if (name !== "status" && r.bottom > line.top + 1) out.push(`${name} overlaps the status line`);
+      if (name !== "status" && r.left < title.right) out.push(`${name} overlaps the title`);
+    }
+    if (shown(label) && label.height > 20) out.push("the walker label wraps");
+    if (shown(tag) && tag.height > 32) out.push("the simulated tag wraps");
+    if (shown(label) && shown(tag) && label.bottom > tag.top + 1 && label.right > tag.left && tag.right > label.left) out.push("the walker label and the simulated tag overlap");
+    return out;
+  });
+  expect(problems, what).toEqual([]);
+  if (size() === "phone") await expect(page.getByTestId("walker-label"), what).toBeVisible();
+  await expect(page.getByTestId("simulated-label"), what).toBeVisible();
+}
 const num = async (page: Page, id: string) => Number(await page.getByTestId(id).getAttribute("data-value"));
 const attr = async (page: Page, id: string, name: string) => Number(await page.getByTestId(id).getAttribute(name));
 async function noSidewaysScroll(page: Page, what: string) {
@@ -123,8 +168,10 @@ test("sign-in lands on Live; the nav is Live, Trends, Goals, Walker; a walker ne
   await expect(nav.nth(0)).toHaveAttribute("href", "#/live");
 
   // Never heard from: no number is invented.
-  await expect(status(page)).toHaveText("Never heard from this walker");
+  await expect(status(page)).toHaveText("Not heard from yet");
   await expect(status(page)).toHaveAttribute("data-state", "never");
+  await expect(announced(page)).toHaveText("Not heard from yet");
+  await statusInHeader(page, "never");
   for (const id of ["live-weight", "live-left", "live-right", "live-speed", "live-walk-distance", "live-walk-time"]) {
     await expect(page.getByTestId(id), id).toHaveText("–");
   }
@@ -148,7 +195,7 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   test.setTimeout(120_000);
   const rig = await makeRig();
   await signIn(page, rig);
-  await expect(status(page)).toHaveText("Never heard from this walker");
+  await expect(status(page)).toHaveText("Not heard from yet");
 
   // 20 seconds already walked, sent in one upload (a device catching up), then one upload a second.
   const start = Math.floor(Date.now() / 1000) * 1000;
@@ -159,7 +206,13 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
 
   await expect(status(page)).toHaveText("Live");
   await expect(status(page)).toHaveAttribute("data-state", "live");
-  await expect(page.getByTestId("live-status-note")).toContainText(/Updated [0-3] seconds? ago/);
+  await expect(announced(page)).toHaveText("Live");
+  await statusInHeader(page, "live");
+  // The age is said only when the reading is over a second old.
+  const age = Number(await status(page).getAttribute("data-age"));
+  const detail = page.getByTestId("live-status-detail");
+  if ((await detail.count()) > 0) await expect(detail).toHaveText(/^updated [2-5] seconds ago$/);
+  else expect(age).toBeLessThanOrEqual(2); // read a moment apart: at most one second on
   await expect(page.getByTestId("live-last-known")).toHaveCount(0);
   await expect(page.getByTestId("live-weight-card")).toContainText("Weight on the walker now");
 
@@ -183,6 +236,27 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   expect(points1).toBeGreaterThanOrEqual(20);
   await expect(page.locator("[data-testid=live-weight-chart] path[data-series]")).toHaveCount(3); // total, left, right
   await expect(page.locator("[data-testid=live-speed-chart] path[data-series=speed]")).toHaveCount(1);
+
+  // Three charts, in the order of the metric switch on Trends: distance, speed, weight.
+  await expect(page.locator(".live-visuals > .visual")).toHaveCount(3);
+  expect(await page.locator(".live-visuals > .visual .visual-head > span:first-child").allInnerTexts().then((t) => t.map((x) => x.toLowerCase())))
+    .toEqual(["distance", "speed", "weight"]);
+  expect(await page.locator(".live-visuals svg[role=img]").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid"))))
+    .toEqual(["live-distance-chart", "live-speed-chart", "live-weight-chart"]);
+
+  // Distance: every second sent is in the two-minute window, each 325 mm. The line ends at their
+  // sum, in feet, and the same number is written beside the chart's name.
+  await expect.poll(() => num(page, "live-distance-now")).toBe(sent * MM_PER_SECOND);
+  await expect(page.getByTestId("live-distance-now")).toHaveText(`${Math.round((sent * MM_PER_SECOND) / 304.8)} ft`);
+  expect(await attr(page, "live-distance-chart", "data-last-value")).toBeCloseTo((sent * MM_PER_SECOND) / 304.8, 6);
+  expect(await attr(page, "live-distance-chart", "data-points")).toBe(sent);
+  expect(await attr(page, "live-distance-chart", "data-runs")).toBe(1);
+  await expect(page.locator("[data-testid=live-distance-chart] path[data-series=distance]")).toHaveCount(1);
+  // It climbs: the line starts at one second's distance near the bottom and ends at the top of what was walked.
+  const climb = await page.locator("[data-testid=live-distance-chart] path[data-series=distance]").getAttribute("d");
+  const ys = [...climb!.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
+  expect(ys.length).toBe(sent);
+  for (let i = 1; i < ys.length; i++) expect(ys[i], `second ${i}`).toBeLessThan(ys[i - 1]); // up the screen every walking second
   await noSidewaysScroll(page, "live");
   await plainWording(page, "live");
 
@@ -204,6 +278,22 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   sent += await feed(rig.token, 3, "walking");
   await expect.poll(() => attr(page, "live-weight-chart", "data-runs")).toBe(2);
   await expect(page.locator("[data-testid=live-weight-chart] path[data-series=total]")).toHaveCount(2);
+  // The distance line has the same gap: two pieces, nothing drawn level across the missing seconds,
+  // and the second piece picks up where the first ended, one second's distance higher.
+  await expect.poll(() => num(page, "live-distance-now")).toBe(sent * MM_PER_SECOND);
+  expect(await attr(page, "live-distance-chart", "data-runs")).toBe(2);
+  expect(await attr(page, "live-distance-chart", "data-points")).toBe(sent);
+  const pieces = await page.locator("[data-testid=live-distance-chart] path[data-series=distance]").evaluateAll((els) => els.map((el) => {
+    const pts = [...el.getAttribute("d")!.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    return { first: pts[0], last: pts[pts.length - 1], n: pts.length };
+  }));
+  expect(pieces.length).toBe(2);
+  pieces.sort((a, b) => a.first[0] - b.first[0]);
+  expect(pieces[0].n + pieces[1].n).toBe(sent);
+  const secondPx = (pieces[1].last[0] - pieces[1].first[0]) / (pieces[1].n - 1);
+  expect(pieces[1].first[0] - pieces[0].last[0], "the open seconds").toBeGreaterThan(secondPx * 3.5);
+  expect(pieces[1].first[1], "picks up higher, not from zero").toBeLessThan(pieces[0].last[1]);
+  expect(await attr(page, "live-distance-chart", "data-last-value")).toBeCloseTo((sent * MM_PER_SECOND) / 304.8, 6);
 
   // The walk and today: every second sent was a walking second of 325 mm.
   await expect.poll(() => num(page, "live-walk-distance")).toBe(sent * MM_PER_SECOND);
@@ -225,8 +315,15 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   await expect(page.getByTestId("live-stats-note")).toContainText("Last known reading");
   await expect(page.getByTestId("live-weight-card")).not.toContainText(/\bnow\b/);
   await expect(page.getByTestId("live-weight")).toHaveText("105.7");
+  await expect(page.getByTestId("live-status-detail")).toHaveCount(0);
+  await statusInHeader(page, "stale");
+  // A screen reader is told once, with the time of the last reading: its words do not count seconds.
+  const told = await announced(page).innerText();
+  expect(told).toMatch(/^No update since \d{1,2}:\d{2}:\d{2} (am|pm)$/);
+  expect(told.replace("No update since ", "")).toBe((await page.getByTestId("live-last-known").innerText()).replace("Last known reading, ", ""));
   // The count keeps going up without a reload.
   await expect.poll(async () => Number((await status(page).innerText()).match(/\d+/)![0])).toBeGreaterThan(first + 1);
+  expect(await announced(page).innerText()).toBe(told);
   await plainWording(page, "stale");
   await noSidewaysScroll(page, "stale");
   await shot(page, "stale");
@@ -240,6 +337,8 @@ test("awake and not in use, asleep since a time, awake again: each is told apart
   await feed(rig.token, 3, "idle");
   await expect(status(page)).toHaveText("Awake, not in use");
   await expect(status(page)).toHaveAttribute("data-state", "awake");
+  await expect(announced(page)).toHaveText("Awake, not in use");
+  await statusInHeader(page, "awake");
   await expect(page.getByTestId("live-weight")).toHaveText("0.3"); // 0.2 + 0.1
   await expect(page.getByTestId("live-speed")).toHaveText("–");
   await expect(page.getByTestId("live-walk-distance")).toHaveText("–");
@@ -251,8 +350,10 @@ test("awake and not in use, asleep since a time, awake again: each is told apart
   // The last upload before sleep says so: the page shows "asleep", not a feed that went quiet.
   const sleptAt = Date.now();
   await upload(rig.token, [], reading(sleptAt, "sleeping"));
-  await expect(status(page)).toHaveText(/^Asleep since \d{1,2}:\d{2}:\d{2} (am|pm)$/);
+  await expect(status(page)).toHaveText(/^Asleep since \d{1,2}:\d{2} (am|pm)$/);
   await expect(status(page)).toHaveAttribute("data-state", "asleep");
+  await expect(announced(page)).toHaveText(/^Asleep since \d{1,2}:\d{2} (am|pm)$/);
+  await statusInHeader(page, "asleep");
   await new Promise((r) => setTimeout(r, 7000));
   await expect(status(page)).toHaveAttribute("data-state", "asleep"); // still asleep, not "no update"
   // The hourly check-in while asleep keeps the time it fell asleep.
@@ -315,6 +416,30 @@ test("a hidden tab stops asking; shown again it catches up at once; the layout h
     await page.setViewportSize({ width, height: 900 });
     await feed(rig.token, 1, "walking");
     await noSidewaysScroll(page, `${width} px`);
+    await statusInHeader(page, `${width} px`);
+    // The three charts: stacked under 768; distance and speed side by side with weight under them
+    // from 768; three across from 1280. Each chart keeps room for its time labels.
+    const boxes = await page.locator(".live-visuals svg[role=img]").evaluateAll((els) => els.map((el) => {
+      const b = el.getBoundingClientRect();
+      const labels = [...el.querySelectorAll("text")].filter((t) => /ago|now/.test(t.textContent ?? "")).map((t) => t.getBoundingClientRect()).sort((p, q) => p.left - q.left);
+      let tightest = Infinity;
+      for (let i = 1; i < labels.length; i++) tightest = Math.min(tightest, labels[i].left - labels[i - 1].right);
+      return { id: el.getAttribute("data-testid"), left: Math.round(b.left), top: Math.round(b.top), width: Math.round(b.width), tightest: Math.round(tightest) };
+    }));
+    expect(boxes.map((b) => b.id), `${width} px`).toEqual(["live-distance-chart", "live-speed-chart", "live-weight-chart"]);
+    const [d, sp, w] = boxes;
+    const arrangement = d.top === sp.top && sp.top === w.top ? "three across" : d.top === sp.top && w.top > d.top ? "two and one" : sp.top > d.top && w.top > sp.top ? "stacked" : "other";
+    expect(arrangement, `${width} px: ${JSON.stringify(boxes)}`).toBe(width < 768 ? "stacked" : width < 1280 ? "two and one" : "three across");
+    if (arrangement !== "stacked") expect(sp.left, `${width} px`).toBeGreaterThan(d.left + d.width);
+    if (arrangement === "three across") expect(w.left, `${width} px`).toBeGreaterThan(sp.left + sp.width);
+    for (const b of boxes) {
+      expect(b.width, `${width} px: ${b.id} is ${b.width} wide`).toBeGreaterThanOrEqual(280);
+      expect(b.tightest, `${width} px: ${b.id} time labels are ${b.tightest} px apart`).toBeGreaterThanOrEqual(24);
+    }
+    if (size() === "wide" && (width === 768 || width === 1024)) {
+      mkdirSync(reportDir, { recursive: true });
+      await page.screenshot({ path: join(reportDir, `live-live-${width}.png`), fullPage: true });
+    }
     // The chart is as wide as its place in the card and its labels stay inside it.
     const problems = await page.evaluate(() => {
       const out: string[] = [];
