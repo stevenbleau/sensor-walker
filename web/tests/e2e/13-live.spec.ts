@@ -68,12 +68,27 @@ async function upload(token: string, samples: unknown[], now?: unknown) {
   expect(res.status, res.text).toBe(200);
 }
 
+/**
+ * The second a device stamps next. A device stamps consecutive seconds however long an upload
+ * took, so the next second follows the last one sent; after a pause of over two seconds it starts
+ * again from the clock (which leaves a real gap).
+ */
+const lastSecond = new Map<string, number>();
+function nextSecond(token: string): number {
+  const clock = Math.floor(Date.now() / 1000) * 1000;
+  const last = lastSecond.get(token);
+  const t = last !== undefined && clock - last <= 2000 ? last + 1000 : clock;
+  lastSecond.set(token, t);
+  return t;
+}
+
 /** One upload a second for `seconds` seconds, as a live device sends: that second's sample (when walking) and `now`. Returns how many samples went. */
 async function feed(token: string, seconds: number, state: NowState): Promise<number> {
   let sent = 0;
   for (let i = 0; i < seconds; i++) {
     const started = Date.now();
-    await upload(token, state === "walking" ? [walking(started)] : [], reading(started, state));
+    const t = nextSecond(token);
+    await upload(token, state === "walking" ? [walking(t)] : [], reading(t, state));
     if (state === "walking") sent += 1;
     await new Promise((r) => setTimeout(r, Math.max(0, 1000 - (Date.now() - started))));
   }
@@ -136,9 +151,10 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   await expect(status(page)).toHaveText("Never heard from this walker");
 
   // 20 seconds already walked, sent in one upload (a device catching up), then one upload a second.
-  const start = Date.now();
+  const start = Math.floor(Date.now() / 1000) * 1000;
   const backlog = Array.from({ length: 20 }, (_, i) => walking(start - (20 - i) * 1000));
   await upload(rig.token, backlog);
+  lastSecond.set(rig.token, start - 1000);
   let sent = backlog.length + await feed(rig.token, 4, "walking");
 
   await expect(status(page)).toHaveText("Live");
