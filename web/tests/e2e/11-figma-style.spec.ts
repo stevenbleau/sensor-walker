@@ -187,11 +187,11 @@ test("bottom nav: height 64, radius 32, 48 px round icon items, the active one d
     const icon = await box(item.locator("svg"));
     expect([icon.width, icon.height], name).toEqual([24, 24]);
   }
-  expect(await style(items.nth(0), ["background-color", "color", "border-top-left-radius"])).toEqual({ "background-color": TEXT, color: WHITE, "border-top-left-radius": "999px" });
-  expect(await style(items.nth(1), ["background-color", "color"])).toEqual({ "background-color": "rgba(0, 0, 0, 0)", color: TEXT });
+  expect(await style(items.nth(1), ["background-color", "color", "border-top-left-radius"])).toEqual({ "background-color": TEXT, color: WHITE, "border-top-left-radius": "999px" });
+  expect(await style(items.nth(0), ["background-color", "color"])).toEqual({ "background-color": "rgba(0, 0, 0, 0)", color: TEXT });
   await page.getByRole("link", { name: "Goals" }).click();
   await expect(page.getByTestId("goals-page")).toBeVisible();
-  await expect(items.nth(1)).toHaveAttribute("aria-current", "page");
+  await expect(items.nth(2)).toHaveAttribute("aria-current", "page");
 });
 
 test("chips, the list row card, and the sidebar's text labels on a wide screen", async ({ page }) => {
@@ -206,7 +206,7 @@ test("chips, the list row card, and the sidebar's text labels on a wide screen",
   await expect(row.getByRole("link")).toHaveAttribute("href", /^#\/day\/\d{4}-\d\d-\d\d$/);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator(".sidenav a")).toHaveText(["Trends", "Goals", "Walker"]);
+  await expect(page.locator(".sidenav a")).toHaveText(["Live", "Trends", "Goals", "Walker"]);
   await expect(page.locator(".tabbar")).toBeHidden();
   // The same card rules on the desktop layout.
   await open(page, `week/${fullWeeks(1)[0]}`);

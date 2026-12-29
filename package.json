@@ -42,7 +42,7 @@
     "test:live:db": "node --test --test-concurrency=1 supabase/tests/09_live.test.mjs",
     "test:live:firmware": "npm run test:m4:unit && npm run test:m4:build && npm run test:m4:contract",
     "test:live:sim": "node --test --test-concurrency=1 simulator/tests/06_live.test.mjs scripts/tests/add-walker.test.mjs",
-    "test:live:web": "vitest run --config web/vitest.config.ts && npm run web:secrets && playwright test --config web/playwright.config.ts --project phone --project wide 13-live",
+    "test:live:web": "vitest run --config web/vitest.config.ts && npm run web:secrets && playwright test --config web/playwright.config.ts 13-live --project=phone --project=wide",
     "check:live": "npm run db:start && npm run db:reset && npm run test:live:db && npm run test:live:firmware && npm run test:live:sim && npm run sim:year && npm run web:env && npm run web:build && npm run test:live:web",
     "shots:m3": "playwright test --config web/playwright.config.ts --project shots-phone --project shots-wide"
   },

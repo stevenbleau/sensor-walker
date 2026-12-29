@@ -187,15 +187,15 @@ export function LivePage() {
           <Kicker aside={!current && lastKnown ? <span data-testid="live-last-known">{lastKnown}</span> : undefined}>
             {current ? "Weight on the walker now" : "Weight on the walker"}
           </Kicker>
-          <Metric value={fmtLb(total)} unit="lb" size="xl" testId="live-weight" raw={total} tag={estimated ? "estimated" : undefined} />
+          <Metric value={fmtLb(total)} unit={total === null ? undefined : "lb"} size="xl" testId="live-weight" raw={total} tag={estimated ? "estimated" : undefined} />
           <div className="sidebyside live-sides">
             <div>
               <span className="side-label">Left</span>
-              <Metric value={fmtLb(left)} unit="lb" size="md" testId="live-left" raw={left} />
+              <Metric value={fmtLb(left)} unit={left === null ? undefined : "lb"} size="md" testId="live-left" raw={left} />
             </div>
             <div>
               <span className="side-label">Right</span>
-              <Metric value={fmtLb(right)} unit="lb" size="md" testId="live-right" raw={right} />
+              <Metric value={fmtLb(right)} unit={right === null ? undefined : "lb"} size="md" testId="live-right" raw={right} />
             </div>
           </div>
           {estimated && <p className="hero-diff" data-testid="estimated-note">Estimated: every weight here is the reading multiplied by this walker's display factor of {factor}.</p>}
