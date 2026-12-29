@@ -43,6 +43,34 @@ from `supabase status` at run time.
 | `npm run db:stop` | Stops the stack (data is kept in a Docker volume) |
 | `npm run supabase -- <args>` | Any other Supabase CLI command, against the local stack |
 
+## Milestone 2: simulator
+
+```
+npm run check:m2
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, then runs
+the tests in `simulator/tests/` in order. About 1 minute, of which the tests are about 35 seconds.
+`npm run check:m1` still passes on the same migrations.
+
+The last test file deletes all simulated data, so the database is clean afterwards.
+For milestone 3, run `npm run sim:year` to put the simulated year (and the local login) back.
+
+| Acceptance check (plan section 10, milestone 2) | Test file |
+| --- | --- |
+| A fake device sends realistic batches to `ingest`, including offline gaps and resends: afterwards the database equals the device's ledger | `simulator/tests/01_fake_device.test.mjs` |
+| A generator creates one year of history with a known weight trend, plus quiet days and missing days: the database equals the manifest for every day | `simulator/tests/02_history.test.mjs` |
+| Simulated data is clearly labeled and easy to delete: flagged, a real walker untouched, nothing simulated left | `simulator/tests/04_label_delete.test.mjs` |
+| (extra) the simulator's pure logic with no database: hand-worked section 5 numbers, daylight saving days, same seed same year, device against an in-memory server | `simulator/tests/00_unit.test.mjs` |
+| (extra) the local login: generated password only in a git-ignored file, signs in, sees only the simulated walker | `simulator/tests/03_login.test.mjs` |
+
+| Command | What it does |
+| --- | --- |
+| `npm run sim:year` | Generates the simulated year and the local login (`docs/simulator.md`) |
+| `npm run sim:device` | Runs the fake device scenario (offline gap, late backlog, resend) |
+| `npm run sim:delete` | Deletes every simulated walker, its rows and the simulated login |
+| `npm run test:m2` | Runs the milestone 2 tests without resetting |
+
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 
 The edge runtime container mounts `supabase/functions` from the host. This repository sits in iCloud

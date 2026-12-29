@@ -7,7 +7,7 @@ The spec is `sensor-walker-plan.md`, sections 5, 7 and 9. This is a tracking pro
 
 | Table | One row is | Notes |
 | --- | --- | --- |
-| `walkers` | A walker | `label`, `time_zone` (IANA name), `token_hash`, `distance_per_count_mm` (default 50), `height_setting`, `weight_display_factor` (default 1.0), `firmware_version`, `last_seen_at` |
+| `walkers` | A walker | `label`, `time_zone` (IANA name), `token_hash`, `distance_per_count_mm` (default 50), `height_setting`, `weight_display_factor` (default 1.0), `firmware_version`, `last_seen_at`, `is_simulated` (default false; milestone 2) |
 | `walker_access` | A user who may see a walker | The owner adds rows by hand |
 | `goals` | A target average in pounds for a date range | `direction` is `at_or_under` or `at_least` and is required. Past goals are kept |
 | `baselines` | A date range the user picked | At most one per walker has `is_active = true` |
@@ -139,5 +139,12 @@ insert into public.walker_access (user_id, walker_id) values ('<auth user id>', 
 ## Retention
 
 `select public.purge_old_samples();` deletes per-second samples older than `sample_retention_days` for
-all walkers and returns how many. Summaries and walks are kept. It is **not scheduled**: nothing deletes
+all walkers and returns how many. `select public.purge_old_samples('<walker id>');` does the same for one
+walker (added in milestone 2 for the simulator). Summaries and walks are kept. It is **not scheduled**: nothing deletes
 data until someone runs it or a schedule is added in a later milestone.
+
+## Simulated data (milestone 2)
+
+`walkers.is_simulated` marks walkers made by `simulator/`. Logged-in users can read it for their own
+walkers. No API role can set it, and `ingest` never reads or writes it. `select public.delete_simulated_walkers();`
+(service role only) deletes every flagged walker and, by cascade, all of its rows. See `docs/simulator.md`.

@@ -1,23 +1,13 @@
-{
-  "phase": "2-m1",
-  "result": "PASS",
-  "must_fail": [],
+{ "phase": "2-m2", "result": "PASS", "must_fail": [],
   "should_notes": [
-    "Local stack was started by npm run check:m1 and left running; I did not check whether it was running beforehand.",
-    "Negative leg readings are stored raw but counted as zero in weight sums and peak. This is a team choice documented in the tests, not stated in the plan. Confirm it with the owner.",
-    "Retention: ingest drops samples older than retention minus one day. purge_old_samples is not scheduled. Both are documented and tested, but the schedule is for a later milestone.",
-    "The secret-key test only scans current files. I scanned git log -p main.. myself and found no keys, only test-generated throwaway passwords.",
-    "Edge Function TLS/token behavior was exercised through the local stack only. Nothing deployed."
-  ],
+    "Manifest is written and read in the same test run (02_history before hook); it is computed by simulator/lib/definitions.mjs, independent of the database, so this is acceptable.",
+    "The last test file deletes the simulated year; run npm run sim:year before milestone 3.",
+    "Hardware tests not applicable to this milestone."],
   "checks": [
-    { "check": "Migrations create every table with Row Level Security on", "test": "01_schema: every table from plan section 7 exists; Row Level Security is on for every table in the public schema; views run with the caller's rights", "result": "pass" },
-    { "check": "Sending the same batch twice leaves totals unchanged", "test": "02_resend: a resent batch changes no total (sent three times, compares samples, minutes, walks, events; checks distance not doubled); overlapping batches equal one whole batch", "result": "pass" },
-    { "check": "A wrong token is rejected", "test": "03_token: a wrong token is rejected and nothing is written; an app login key is not a walker token; only the hash is stored; a token writes only to its own walker", "result": "pass" },
-    { "check": "An anonymous user can read nothing, and a user cannot see another user's walker", "test": "04_security: anonymous read and write refused on every table and RPC; public sign-up off; user A cannot read walker B in any table, cannot create goals, baselines or commands for B, and cannot read token_hash", "result": "pass" },
-    { "check": "A late batch updates the correct past day", "test": "05_late_batch: lands on the walker's local day (Phoenix), splits across local midnight, joins walks, and handles New York daylight saving both ways", "result": "pass" },
-    { "check": "Averages match hand-calculated answers, including walks of very different lengths", "test": "06_averages: a 40-minute walk and a 2-minute walk give 242400/2520 = 96.19 lb, not 60; second test gives 3466/57 = 60.807; walk boundaries and enough-data thresholds; [assumed] values read from app_config", "result": "pass" }
+    { "check": "Fake device with offline gap and resend: database equals the device ledger", "test": "simulator/tests/01_fake_device.test.mjs (scenario had offline gap, late backlog, lost-reply resend; samples, daily totals, walks, events compared with ledger)", "result": "pass" },
+    { "check": "One year with known trend, quiet days, missing days: database equals manifest for every day", "test": "simulator/tests/02_history.test.mjs (every day, trend fit, quiet days, missing days have no rows)", "result": "pass" },
+    { "check": "Simulated data labeled and easy to delete", "test": "simulator/tests/04_label_delete.test.mjs (flag set only by owner, real walker snapshot unchanged, nothing simulated left, re-run safe)", "result": "pass" },
+    { "check": "Milestone 1 still passes", "test": "npm run check:m1 (40/40)", "result": "pass" },
+    { "check": "check:m2 from clean reset", "test": "npm run check:m2 (30/30)", "result": "pass" }
   ],
-  "critic_model": "none (not needed for this milestone)",
-  "date": "2026-12-28",
-  "run": "npm run check:m1 on m1-database: 40 of 40 tests pass from a database reset"
-}
+  "critic_model": "none (not needed for this milestone)", "date": "2026-12-28" }
