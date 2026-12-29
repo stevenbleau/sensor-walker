@@ -4,7 +4,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import {
-  addDays, clearUserData, distance, duration, expected, expectNumber, expectPeriodNumbers, fullWeeks, lb, manifest, mondayOf,
+  addDays, clearUserData, distance, duration, expected, expectNumber, expectPeriodNumbers, fullWeeks, inList, lb, listUnit, manifest, mondayOf,
   openWeight, showAs, signIn, today, walkerId, withDb,
 } from "../support";
 
@@ -68,7 +68,8 @@ test("Day: average and peak weight, average speed, distance and active time, by 
     const first = day.walks[0];
     await expect(rows.first()).toContainText(`${lb(first.weight_sum_lb / first.walking_seconds)} lb`);
     await expect(rows.first()).toContainText(duration(first.walking_seconds));
-    await expect(rows.first()).toContainText(distance(first.distance_mm));
+    // One unit for the whole walks table, picked from its longest walk.
+    await expect(rows.first()).toContainText(inList(first.distance_mm, listUnit(day.walks.map((w) => w.distance_mm))));
     await expect(rows.first().locator("th")).toHaveText(/^\d{1,2}:\d{2} (am|pm)$/);
     const hours = await tableRows(page);
     expect(hours).toHaveLength(24);

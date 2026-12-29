@@ -59,7 +59,14 @@ export function DotMatrix({ columns, nowIndex, selectedIndex, onSelect, selectVe
   const left = (i: number) => (i === 0 ? 0 : cx(i) - spacing / 2);
   const right = (i: number) => (i === n - 1 ? width : cx(i) + spacing / 2);
 
-  const every = Math.max(1, Math.ceil((widest * 7.6 + 6) / spacing));
+  /** Where a column's label is drawn: under the column, moved in at the edges so it stays inside the drawing. */
+  const labelX = (i: number) => Math.min(Math.max(cx(i), columns[i].label.length * 4.6 + 1), width - columns[i].label.length * 4.6 - 1);
+  // Every label if they fit, else every second, third…: the first step at which no two labels drawn touch,
+  // counting the ones moved in at the edges.
+  const room = widest * 7.6 + 6;
+  let every = Math.max(1, Math.ceil(room / spacing));
+  const fits = (step: number) => columns.every((_, i) => i % step !== 0 || i + step >= columns.length || labelX(i + step) - labelX(i) >= room - 1);
+  while (every < n && !fits(every)) every++;
   const bandW = Math.min(spacing, COLUMN);
   const selectedW = Math.max(Math.min(spacing - 2, COLUMN + 16), 2);
 
@@ -91,7 +98,7 @@ export function DotMatrix({ columns, nowIndex, selectedIndex, onSelect, selectVe
         )}
 
         {columns.map((c, i) => (i % every === 0 || i === nowIndex && every === 1) && (
-          <text key={c.key} x={Math.min(Math.max(cx(i), c.label.length * 4.6 + 1), width - c.label.length * 4.6 - 1)} y={dotsH + LABEL_GAP + BASELINE} textAnchor="middle" className={i === nowIndex ? "chart-axis matrix-label matrix-label-now" : "chart-axis matrix-label"}>{c.label}</text>
+          <text key={c.key} x={labelX(i)} y={dotsH + LABEL_GAP + BASELINE} textAnchor="middle" className={i === nowIndex ? "chart-axis matrix-label matrix-label-now" : "chart-axis matrix-label"}>{c.label}</text>
         ))}
 
         {onSelect && columns.map((c, i) => (

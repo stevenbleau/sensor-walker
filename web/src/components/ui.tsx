@@ -3,8 +3,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-export function Card({ children, className = "", testId, label }: { children: ReactNode; className?: string; testId?: string; label?: string }) {
-  return <section className={`card ${className}`} data-testid={testId} aria-label={label}>{children}</section>;
+export function Card({ children, className = "", testId, label, unit }: { children: ReactNode; className?: string; testId?: string; label?: string; unit?: string }) {
+  return <section className={`card ${className}`} data-testid={testId} aria-label={label} data-unit={unit}>{children}</section>;
 }
 
 /** The small uppercase line at the top of a card, with an optional note on the right. */

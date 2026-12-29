@@ -82,7 +82,7 @@ npm run check:m3
 
 It starts the local stack if needed, wipes the local database and reapplies every migration, loads
 the simulated year (`npm run sim:year`), writes the web app's local settings, builds the web app, and
-runs every milestone 3 test. About 2 minutes, of which the browser tests are about 1 minute 20 seconds. It leaves the
+runs every milestone 3 test. About 2 minutes, of which the browser tests are about 1 minute 30 seconds. It leaves the
 simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
 
 Order matters when running all three: `npm run check:m2` ends by deleting all simulated data. Run
@@ -150,6 +150,19 @@ Added on 2026-12-28 at Steven's request (the styling matches his Figma file; `do
 | No stray sizes: every text on every view (chart and table) is one of the spec's 14 type styles | `11-figma-style.spec.ts` ("every text…") |
 | The stylesheet's tokens equal the spec's, and no rule sets type, a radius, a gap, padding or a margin with a literal value | `web/tests/unit/tokens.test.ts` |
 | Contrast 4.5 to 1, tap targets, focus rings, no clipped or overlapping text at six widths | unchanged: `06-layout.spec.ts`, `09-responsive.spec.ts` |
+
+Added on 2026-12-28, the polish round (Steven: "Fix the polish list"):
+
+| Fix | Test file |
+| --- | --- |
+| 1. Weight chart: goal and baseline lines look different, each labeled on the chart, labels overlap nothing (points, lines, other labels, axis) at 390, 768, 1024, 1280 and 1440; legend swatches match the lines | `web/tests/e2e/12-polish.spec.ts` ("weight chart…"); placement rules in `web/tests/unit/aggregate.test.ts` ("a line's label…") |
+| 2. One dot is 1, 2, 2.5 or 5 times a power of ten; columns 7 to 13 dots | `aggregate.test.ts` ("one dot is a round number…"), `12-polish.spec.ts` ("dot matrix…"), `08-metrics.spec.ts` (every view) |
+| 3. One unit down each list, table column and chart; feet whole, miles two decimals; the walks table too | `12-polish.spec.ts` ("one distance unit…"), `aggregate.test.ts` ("one unit down a list…"), `10-distance.spec.ts` ("the list…") |
+| 4. The metric switch above the headline card, under the date row, on every view at six widths | `12-polish.spec.ts` ("the Distance / Speed / Weight switch…"), `11-figma-style.spec.ts` ("page…", "period switch…") |
+| 5. "5 goals" / "1 goal", not "5 kept" | `03-goals.spec.ts` (the four past goals), `aggregate.test.ts` ("how many past goals…") |
+| 6. At 1024, 1280 and 1440 the headline and the stats are one card with no large empty area | `12-polish.spec.ts` ("wide screens…"), `09-responsive.spec.ts` ("the layout steps…") |
+| 7. Chart headings on one line at 768, 1024, 1280 and 1440; charts stacked until there is room | `12-polish.spec.ts` ("the two chart headings…") |
+| 8. A day that has not happened shows empty dots only; legend and note stay; line charts unchanged | `12-polish.spec.ts` ("dot matrix…") |
 
 In `08-metrics` and `10-distance` the plotted values are read from the chart itself (each column of
 a chart carries its unrounded value) and compared with sums worked out in the test from the manifest.

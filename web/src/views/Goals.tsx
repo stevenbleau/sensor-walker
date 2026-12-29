@@ -9,7 +9,7 @@ import { useApp } from "../context";
 import { createGoal, fetchDaily, fetchGoals } from "../data/queries";
 import { useAsync } from "../hooks";
 import { avgWeightLb, overlappingGoals, rangeTotals, type Direction } from "../lib/aggregate";
-import { directionLabel, durationText, fmtLb, fmtRange, goalDates, minutesWords } from "../lib/format";
+import { directionLabel, durationText, fmtLb, fmtRange, goalCountText, goalDates, minutesWords } from "../lib/format";
 import { nextWeek } from "../lib/periods";
 import { addDays, isDate } from "../lib/tz";
 
@@ -33,7 +33,7 @@ export function GoalsPage() {
             : <div className="goal-list">{current.map((g) => <GoalItem key={g.id} goal={g} onRecorded={goals.reload} />)}</div>}
         </Card>
         <Card testId="past-goals">
-          <Kicker aside={past.length ? `${past.length} kept` : undefined}>Past goals</Kicker>
+          <Kicker aside={past.length ? <span data-testid="past-count">{goalCountText(past.length)}</span> : undefined}>Past goals</Kicker>
           {past.length === 0
             ? <p className="muted" data-testid="no-past-goals">Finished goals stay here with their final average.</p>
             : <div className="goal-list">{past.map((g) => <GoalItem key={g.id} goal={g} onRecorded={goals.reload} />)}</div>}

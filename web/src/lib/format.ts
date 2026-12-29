@@ -94,6 +94,26 @@ export function distanceDifference(nowMm: number, beforeMm: number): { text: str
   return { text: `${d.value} ${d.unit} ${diff > 0 ? "more" : "less"}`, same: false };
 }
 
+/**
+ * A distance inside a list, a table column or a chart, where every value shares ONE unit:
+ * feet are whole numbers, miles always keep two decimals ("364 ft" · "0.07 mi" · "12.40 mi").
+ */
+export function distanceListText(mm: number, unit: DistanceUnit): string {
+  const v = distanceIn(mm, unit);
+  return unit === "ft" ? `${Math.round(v).toLocaleString("en-US")} ft` : `${v.toFixed(2)} mi`;
+}
+
+/** A difference in distance in the unit of the list it sits in: "120 ft more", "0.30 mi less", or the same. */
+export function distanceDifferenceIn(nowMm: number, beforeMm: number, unit: DistanceUnit): { text: string; same: boolean } {
+  const diff = nowMm - beforeMm;
+  const shown = distanceListText(Math.abs(diff), unit);
+  if (Number(shown.split(" ")[0].replace(/,/g, "")) === 0) return { text: "The same", same: true };
+  return { text: `${shown} ${diff > 0 ? "more" : "less"}`, same: false };
+}
+
+/** "5 goals", "1 goal": how many, and nothing about how they went. */
+export const goalCountText = (n: number) => `${n} ${n === 1 ? "goal" : "goals"}`;
+
 /** A difference in speed, in mph. Neutral wording, as for pounds. */
 export function speedDifference(nowMmPerS: number, beforeMmPerS: number): { text: string; same: boolean } {
   const diff = mmPerSToMph(nowMmPerS) - mmPerSToMph(beforeMmPerS);

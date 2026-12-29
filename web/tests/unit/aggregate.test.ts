@@ -6,7 +6,8 @@ import {
   neededRange, overlappingGoals, rangeTotals, rollingSpeedMmPerS, runningTotals, secondPoints, sumTotals, toTotals,
   type DailyRow, type Goal, type MinuteRow,
 } from "../../src/lib/aggregate";
-import { distanceDifference, distanceIn, distanceTextIn, distanceUnitFor, previousPhrase, speedDifference } from "../../src/lib/format";
+import { placeLineLabel } from "../../src/components/Chart";
+import { distanceDifference, distanceDifferenceIn, distanceIn, distanceListText, distanceTextIn, distanceUnitFor, goalCountText, previousPhrase, speedDifference } from "../../src/lib/format";
 import { comparison, customBucketKind, nextWeek, periodOf, shiftPeriod } from "../../src/lib/periods";
 import { dayEndUtc, dayStartUtc, hourSlots, localDate } from "../../src/lib/tz";
 
@@ -387,22 +388,91 @@ describe("distance as the headline: running total, dots and neutral words", () =
     expect(run[13]).toEqual({ totalMm: null, noData: false });
   });
 
-  test("the dot size puts the tallest column at 8 to 12 dots, in round steps", () => {
-    expect(dotStep(0.92, 0.01, 12)).toBe(0.08);   // 0.92 mi: 11.5 -> 12 dots of 0.08
-    expect(dotStep(1.11, 0.01, 12)).toBe(0.1);    // 11 dots of 0.1 mi
-    expect(dotStep(2.4, 0.01, 12)).toBe(0.2);
-    expect(dotStep(640, 1, 12)).toBe(60);         // feet
-    expect(dotStep(7, 1, 12)).toBe(1);            // never under a foot
-    expect(dotStep(0, 0.01, 12)).toBe(0.01);
-    for (const largest of [0.13, 0.19, 0.5, 0.77, 1, 1.3, 2.9, 3.76, 14, 37, 120, 950, 4321]) {
-      const dots = Math.round(largest / dotStep(largest, 0.001, 12));
-      expect(dots, String(largest)).toBeGreaterThanOrEqual(8);
-      expect(dots, String(largest)).toBeLessThanOrEqual(12);
+  test("one dot is a round number (1, 2, 2.5 or 5 times a power of ten) and the tallest column is about 8 to 12 dots", () => {
+    expect(dotStep(0.92, 0.01, 8, 12)).toBe(0.1);     // 9 dots of 0.1 mi; it used to be 12 dots of 0.08 mi
+    expect(dotStep(1.11, 0.01, 8, 12)).toBe(0.1);     // 11 dots
+    expect(dotStep(2.4, 0.01, 8, 12)).toBe(0.2);      // 12 dots of 0.2; 0.25 would also fit, the smaller wins
+    expect(dotStep(0.45, 0.01, 8, 12)).toBe(0.05);    // 9 dots
+    expect(dotStep(0.27, 0.01, 8, 12)).toBe(0.025);   // 11 dots of 0.025 mi
+    expect(dotStep(640, 1, 8, 12)).toBe(50);          // feet: 13 dots of 50 (100 would leave 6)
+    expect(dotStep(7, 1, 8, 12)).toBe(1);             // never under a foot
+    expect(dotStep(0, 0.01, 8, 12)).toBe(0.01);
+    const round = (step: number) => {
+      const mantissa = Number((step / Math.pow(10, Math.floor(Math.log10(step) + 1e-9))).toPrecision(6));
+      return [1, 2, 2.5, 5].includes(mantissa);
+    };
+    expect(round(0.08)).toBe(false);                  // the check itself: 0.08 mi is not a round dot
+    expect(round(0.025)).toBe(true);
+    for (let largest = 0.19; largest < 6000; largest *= 1.07) {
+      const step = dotStep(largest, 0.001, 8, 12);
+      expect(round(step), `${largest}: one dot is ${step}`).toBe(true);
+      const dots = Math.round(largest / step);
+      expect(dots, String(largest)).toBeGreaterThanOrEqual(7);
+      expect(dots, String(largest)).toBeLessThanOrEqual(13);
     }
     expect(dotCount(null, 0.1)).toBe(0);
     expect(dotCount(0, 0.1)).toBe(0);
     expect(dotCount(0.02, 0.1)).toBe(1);  // any distance shows at least one dot
     expect(dotCount(0.56, 0.1)).toBe(6);
+  });
+
+  test("one unit down a list: feet whole, miles with two decimals, and the difference in the same unit", () => {
+    const ft = 304.8;
+    expect(distanceListText(364 * ft, "ft")).toBe("364 ft");
+    expect(distanceListText(364.6 * ft, "ft")).toBe("365 ft");
+    expect(distanceListText(364 * ft, "mi")).toBe("0.07 mi");       // a short day in a list of miles stays in miles
+    expect(distanceListText(1953.6 * ft, "mi")).toBe("0.37 mi");
+    expect(distanceListText(12.4 * 5280 * ft, "mi")).toBe("12.40 mi"); // two decimals, also from 10 miles up
+    expect(distanceListText(1234 * ft, "ft")).toBe("1,234 ft");
+    // 0.37 mi against 364 ft: the list is in miles, so the difference is too (it used to say "0.30 mi more" beside "364 ft").
+    expect(distanceDifferenceIn(1953.6 * ft, 364 * ft, "mi")).toEqual({ text: "0.30 mi more", same: false });
+    expect(distanceDifferenceIn(364 * ft, 1953.6 * ft, "mi")).toEqual({ text: "0.30 mi less", same: false });
+    expect(distanceDifferenceIn(500 * ft, 620 * ft, "ft")).toEqual({ text: "120 ft less", same: false });
+    expect(distanceDifferenceIn(5280 * ft, 5300 * ft, "mi")).toEqual({ text: "The same", same: true }); // under 0.005 mi
+    expect(distanceDifferenceIn(500 * ft, 500.3 * ft, "ft")).toEqual({ text: "The same", same: true });
+  });
+
+  test("how many past goals: a count, not a result", () => {
+    expect(goalCountText(5)).toBe("5 goals");
+    expect(goalCountText(1)).toBe("1 goal");
+    expect(goalCountText(5)).not.toMatch(/kept|met/);
+  });
+
+  test("a line's label goes at the line's end, clear of the data, of other labels and of the axis; nowhere free means no label", () => {
+    const plot = { left: 46, right: 306, top: 0, bottom: 170 };
+    const none = { segments: [], circles: [], boxes: [] };
+    const text = "Goal 108 lb or under";
+    // Nothing in the way: at the end of the line, just above it, inside the plot.
+    const free = placeLineLabel(text, { x1: 46, x2: 306, y: 80 }, plot, none)!;
+    expect(free.x + free.w).toBe(306);
+    expect(free.y + free.h).toBeLessThan(80);
+    expect(80 - (free.y + free.h)).toBeLessThanOrEqual(4);
+    // Data runs just above the line at its end: the label goes below it.
+    const below = placeLineLabel(text, { x1: 46, x2: 306, y: 80 }, plot, { ...none, segments: [[200, 70, 306, 72]] })!;
+    expect(below.y).toBeGreaterThan(80);
+    expect(below.x + below.w).toBe(306);
+    // A point sits on the line at its end, in the way above and below: the label moves back along the line.
+    const moved = placeLineLabel(text, { x1: 46, x2: 306, y: 80 }, plot, { ...none, circles: [[290, 80, 20]] })!;
+    expect(moved.x + moved.w).toBeLessThan(270);
+    expect(moved.x).toBeGreaterThanOrEqual(46);
+    // A label already placed is not written over.
+    const second = placeLineLabel("Baseline 122.5 lb", { x1: 46, x2: 306, y: 84 }, plot, { ...none, boxes: [free], segments: [[46, 80, 306, 80]] })!;
+    const overlap = second.x < free.x + free.w && free.x < second.x + second.w && second.y < free.y + free.h && free.y < second.y + second.h;
+    expect(overlap).toBe(false);
+    expect(second.y).toBeGreaterThan(84);
+    // A line just over the axis: the label is not put below it, into the axis.
+    const low = placeLineLabel(text, { x1: 46, x2: 306, y: 165 }, plot, none)!;
+    expect(low.y + low.h).toBeLessThan(165);
+    // Data everywhere along the line: no label, rather than one drawn over the data.
+    const crowded = { ...none, segments: Array.from({ length: 27 }, (_, i) => [46 + i * 10, 40, 56 + i * 10, 120] as [number, number, number, number]) };
+    expect(placeLineLabel(text, { x1: 46, x2: 306, y: 80 }, plot, crowded)).toBeNull();
+    // A goal line shorter than its label, near the left edge: the label stays inside the plot.
+    const short = placeLineLabel(text, { x1: 46, x2: 126, y: 80 }, plot, none)!;
+    expect(short.x).toBeGreaterThanOrEqual(46);
+    // A line under half as long as its label (a week's goal on a year by month) is not labeled.
+    expect(placeLineLabel(text, { x1: 200, x2: 206, y: 80 }, plot, none)).toBeNull();
+    // No room at all for the text: no label.
+    expect(placeLineLabel(text, { x1: 0, x2: 60, y: 80 }, { left: 0, right: 60, top: 0, bottom: 170 }, none)).toBeNull();
   });
 
   test("differences are plain: more, less or the same, in the unit their own size picks", () => {
