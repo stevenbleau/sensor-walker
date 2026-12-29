@@ -1,5 +1,7 @@
 // The app's one chart: a thin teal line, a dark "now" dot, a grey comparison series, dashed goal
 // lines for their dates only, and gaps left open. Never draws a missing value as zero.
+// Totals (distance) are drawn as bars from zero instead: teal, the comparison in grey beside them,
+// the latest one dark. A bar of zero is a short stub; a missing value is no bar at all.
 // Each chart has a Table alternative (see DataTable), so this SVG is described, not read out.
 
 import { useRef } from "react";
@@ -15,6 +17,8 @@ export interface ChartPoint {
   value: number | null;
   /** Comparison series (grey), lined up by position. */
   compare?: number | null;
+  /** Walking seconds behind the value (kept on the point for the tests: sums before dividing). */
+  seconds?: number;
   /** An open dot: the value rests on little walking. */
   hollow?: boolean;
   /** Position in bucket units for per-second charts. Default: the middle of its own bucket. */
@@ -48,24 +52,43 @@ interface Props {
   ariaLabel: string;
   unit?: string;
   height?: number;
+  /** "line" for averages and rates, "bars" for totals. */
+  variant?: "line" | "bars";
+  /** The smallest spread of values the axis shows, so a steady series is not blown up. */
+  minSpan?: number;
+  /** What a missing value is called in a point's label. */
+  emptyText?: string;
+  /** A value as text with its unit, for labels read by assistive technology. */
+  format?: (value: number) => string;
 }
 
 const STEPS = [1, 2, 3, 4, 6, 12, 24, 48];
 
-function niceScale(values: number[]): { min: number; max: number; ticks: number[] } {
-  if (!values.length) return { min: 0, max: 1, ticks: [] };
-  let lo = Math.min(...values);
+interface Scale { min: number; max: number; ticks: number[]; decimals: number }
+
+function niceScale(values: number[], minSpan: number, fromZero: boolean): Scale {
+  if (!values.length) return { min: 0, max: 1, ticks: [], decimals: 0 };
+  const lowest = fromZero ? 0 : Math.min(...values);
+  let lo = lowest;
   let hi = Math.max(...values);
-  if (hi - lo < 1) { lo -= 1; hi += 1; }
+  if (hi - lo < minSpan) { if (!fromZero) lo -= minSpan; hi += minSpan; }
   const rough = (hi - lo) / 3;
   const pow = Math.pow(10, Math.floor(Math.log10(rough)));
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
-  let min = Math.floor((lo - step * 0.15) / step) * step;
-  if (min < 0 && lo >= 0) min = 0; // pounds below zero are never drawn unless a reading is
-  const max = Math.ceil((hi + step * 0.15) / step) * step;
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough * 0.999) ?? 10 * pow;
+  let min = fromZero ? 0 : Math.floor((lo - step * 0.15) / step) * step;
+  if (min < 0 && lowest >= 0) min = 0; // nothing below zero is drawn unless a reading is
+  const max = Math.ceil((hi + step * 0.15) / step - 1e-9) * step;
   const ticks: number[] = [];
   for (let t = min; t <= max + step / 2; t += step) ticks.push(Math.round(t * 1000) / 1000);
-  return { min, max, ticks };
+  return { min, max, ticks, decimals: step >= 1 ? 0 : step >= 0.1 ? 1 : 2 };
+}
+
+const tickText = (t: number, decimals: number) => t.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+/** A bar with a rounded top, standing on the axis. */
+function barPath(x: number, w: number, top: number, bottom: number): string {
+  const r = Math.max(0, Math.min(4, w / 2, bottom - top));
+  return `M${x.toFixed(1)} ${bottom.toFixed(1)}V${(top + r).toFixed(1)}q0 ${-r} ${r} ${-r}h${(w - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}V${bottom.toFixed(1)}Z`;
 }
 
 /** Path segments broken at gaps. A lone point between gaps is returned as a dot. */
@@ -89,16 +112,13 @@ function segments(xs: number[], ys: (number | null)[], breakOver: number): { pat
 
 export function Chart({
   points, lines = [], markers = [], nowIndex = null, selectedIndex = null, onSelect, selectVerb = "Select",
-  dense = false, span, ticks, ariaLabel, unit = "lb", height = 200,
+  dense = false, span, ticks, ariaLabel, unit = "lb", height = 200, variant = "line", minSpan = 1,
+  emptyText = "no walking recorded", format,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const width = Math.max(useWidth(wrap), 240);
-
-  const M = { left: 48, right: 12, top: 12, bottom: 28 };
-  const plotW = width - M.left - M.right;
-  const plotH = height - M.top - M.bottom;
-  const units = span ?? Math.max(points.length, 1);
-  const unitW = plotW / units;
+  const bars = variant === "bars";
+  const say = format ?? ((v: number) => `${v.toFixed(1)} ${unit}`);
 
   const values: number[] = [];
   for (const p of points) {
@@ -106,33 +126,50 @@ export function Chart({
     if (p.compare !== null && p.compare !== undefined) values.push(p.compare);
   }
   for (const l of lines) values.push(l.value);
-  const scale = niceScale(values);
+  const scale = niceScale(values, minSpan, bars);
+  const yLabels = scale.ticks.map((t, i) => (i === scale.ticks.length - 1 ? `${tickText(t, scale.decimals)} ${unit}` : tickText(t, scale.decimals)));
+
+  // The left margin fits the longest axis label (about 6.6 px a character at 12 px).
+  const M = { left: Math.max(40, Math.ceil(Math.max(0, ...yLabels.map((l) => l.length)) * 6.6) + 14), right: 12, top: 12, bottom: 28 };
+  const plotW = Math.max(width - M.left - M.right, 40);
+  const plotH = height - M.top - M.bottom;
+  const units = span ?? Math.max(points.length, 1);
+  const unitW = plotW / units;
   const X = (u: number) => M.left + u * unitW;
   const Y = (v: number) => M.top + plotH - ((v - scale.min) / (scale.max - scale.min)) * plotH;
 
   const xs = points.map((p, i) => X(p.x ?? i + 0.5));
-  const main = segments(xs, points.map((p) => (p.value === null ? null : Y(p.value))), dense ? unitW * 1.5 : Infinity);
-  const comp = segments(xs, points.map((p) => (p.compare === null || p.compare === undefined ? null : Y(p.compare))), Infinity);
+  const none = { paths: [] as string[], lone: [] as number[] };
+  const main = bars ? none : segments(xs, points.map((p) => (p.value === null ? null : Y(p.value))), dense ? unitW * 1.5 : Infinity);
+  const comp = bars ? none : segments(xs, points.map((p) => (p.compare === null || p.compare === undefined ? null : Y(p.compare))), Infinity);
 
   const widest = Math.max(1, ...points.map((p) => p.label.length));
   const maxLabels = Math.max(2, Math.floor(plotW / (widest * 7 + 12)));
   const step = STEPS.find((s) => points.length / s <= maxLabels) ?? Math.ceil(points.length / maxLabels);
   const xTicks = ticks ?? points.map((p, i) => ({ at: i + 0.5, label: p.label })).filter((_, i) => i % step === 0);
-  const showDots = !dense && points.length <= 62;
+  const showDots = !bars && !dense && points.length <= 62;
   const r = points.length > 40 ? 2.5 : 3.5;
+
+  // Bars: one per bucket, or two side by side when there is a comparison series.
+  const paired = bars && points.some((p) => p.compare !== undefined);
+  const group = Math.min(unitW * 0.72, paired ? 44 : 28);
+  const gap = paired ? Math.min(2, group * 0.15) : 0;
+  const barW = Math.max(paired ? (group - gap) / 2 : group, 1);
+  const base = Y(0);
+  const barTop = (v: number) => Math.min(Y(v), base - 2); // a total of zero is still a visible stub
 
   return (
     <div ref={wrap} className="chart">
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={ariaLabel}>
-        {scale.ticks.map((t) => (
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={ariaLabel} data-testid="chart" data-variant={variant} data-unit={unit}>
+        {scale.ticks.map((t, i) => (
           <g key={t}>
             <line x1={M.left} x2={width - M.right} y1={Y(t)} y2={Y(t)} className="chart-grid" />
-            <text x={M.left - 8} y={Y(t)} className="chart-axis" textAnchor="end" dominantBaseline="middle">{t === scale.ticks[scale.ticks.length - 1] ? `${t} ${unit}` : t}</text>
+            <text x={M.left - 8} y={Y(t)} className="chart-axis chart-axis-y" textAnchor="end" dominantBaseline="middle">{yLabels[i]}</text>
           </g>
         ))}
         {xTicks.map((t, i) => (
           <text
-            key={t.at} x={X(t.at)} y={height - 8} className="chart-axis"
+            key={t.at} x={X(t.at)} y={height - 8} className="chart-axis chart-axis-x"
             textAnchor={ticks && i === 0 ? "start" : ticks && i === xTicks.length - 1 ? "end" : "middle"}
           >{t.label}</text>
         ))}
@@ -152,6 +189,20 @@ export function Chart({
           <line key={i} x1={X(l.from)} x2={X(l.to)} y1={Y(l.value)} y2={Y(l.value)} className={`chart-line-${l.kind}`} data-testid={`chart-${l.kind}-line`} />
         ))}
 
+        {bars && points.map((p, i) => {
+          const left = xs[i] - group / 2;
+          return (
+            <g key={p.key}>
+              {p.compare !== null && p.compare !== undefined && (
+                <path d={barPath(left + barW + gap, barW, barTop(p.compare), base)} className="chart-bar-compare" data-testid="chart-bar-compare" data-value={p.compare} />
+              )}
+              {p.value !== null && (
+                <path d={barPath(left, barW, barTop(p.value), base)} className={i === nowIndex ? "chart-bar chart-bar-now" : "chart-bar"} data-testid="chart-bar" data-value={p.value} />
+              )}
+            </g>
+          );
+        })}
+
         {comp.paths.map((d, i) => <path key={i} d={d} className="chart-compare" />)}
         {showDots && points.map((p, i) => p.compare !== null && p.compare !== undefined && (
           <circle key={p.key} cx={xs[i]} cy={Y(p.compare)} r={r - 0.5} className="chart-compare-dot" />
@@ -162,7 +213,7 @@ export function Chart({
         {showDots && points.map((p, i) => p.value !== null && i !== nowIndex && (
           <circle key={p.key} cx={xs[i]} cy={Y(p.value)} r={r} className={p.hollow ? "chart-dot chart-dot-hollow" : "chart-dot"} data-testid="chart-dot" />
         ))}
-        {nowIndex !== null && points[nowIndex] && points[nowIndex].value !== null && (
+        {!bars && nowIndex !== null && points[nowIndex] && points[nowIndex].value !== null && (
           <circle cx={xs[nowIndex]} cy={Y(points[nowIndex].value as number)} r={5.5} className="chart-now" data-testid="chart-now" />
         )}
 
@@ -170,7 +221,8 @@ export function Chart({
           <rect
             key={p.key} x={X(i)} y={0} width={unitW} height={height - 4} className="chart-hit" rx={6}
             role="button" tabIndex={0} aria-pressed={i === selectedIndex}
-            aria-label={`${p.longLabel}: ${p.value === null ? "no walking recorded" : `${p.value.toFixed(1)} ${unit}`}. ${selectVerb}.`}
+            data-key={p.key} data-value={p.value ?? ""} data-compare={p.compare ?? ""} data-seconds={p.seconds ?? ""}
+            aria-label={`${p.longLabel}: ${p.value === null ? emptyText : say(p.value)}. ${selectVerb}.`}
             onClick={() => onSelect(i)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(i); } }}
           />
@@ -180,7 +232,7 @@ export function Chart({
   );
 }
 
-export type Swatch = "series" | "compare" | "goal" | "baseline" | "now" | "hollow" | "marker";
+export type Swatch = "series" | "compare" | "goal" | "baseline" | "now" | "hollow" | "marker" | "bar" | "bar-compare" | "bar-now";
 
 export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }) {
   return (
@@ -194,6 +246,9 @@ export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }
             {it.swatch === "baseline" && <line x1="1" x2="21" y1="6" y2="6" className="chart-line-baseline" />}
             {it.swatch === "marker" && <line x1="11" x2="11" y1="0" y2="12" className="chart-marker" />}
             {it.swatch === "now" && <circle cx="11" cy="6" r="4.5" className="chart-now" />}
+            {it.swatch === "bar" && <rect x="6" y="1" width="10" height="10" rx="3" className="chart-bar" />}
+            {it.swatch === "bar-compare" && <rect x="6" y="1" width="10" height="10" rx="3" className="chart-bar-compare" />}
+            {it.swatch === "bar-now" && <rect x="6" y="1" width="10" height="10" rx="3" className="chart-bar chart-bar-now" />}
             {it.swatch === "hollow" && <circle cx="11" cy="6" r="3.5" className="chart-dot chart-dot-hollow" />}
           </svg>
           {it.label}

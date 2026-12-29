@@ -79,6 +79,14 @@ export function avgSpeedMmPerS(t: Totals): number | null {
   return t.walkingSeconds > 0 ? t.distanceMm / t.walkingSeconds : null;
 }
 
+/**
+ * Distance for a chart: the total when anything was recorded (0 when the walker was used but did
+ * not roll), null when there is no data at all. A bucket with no data is a gap, never a zero bar.
+ */
+export function distanceMmOrGap(t: Totals): number | null {
+  return hasData(t) ? t.distanceMm : null;
+}
+
 /** Anything recorded at all in the period. */
 export const hasData = (t: Totals) => t.walkingSeconds > 0 || t.activeSeconds > 0;
 
@@ -321,6 +329,31 @@ export function secondPoints(samples: SampleRow[], movingWindowSeconds: number, 
       moving: tMs - lastCount <= reach,
       distanceMm: ((Number(s.lc) + Number(s.rc)) / 2) * distancePerCountMm,
     };
+  });
+}
+
+/**
+ * Speed along a walk, in millimeters a second, one value per second point.
+ * Each value is the distance over a short window centered on that second, divided by the walking
+ * seconds in the window (sums first, divide last). A second that is not a walking second has no
+ * value: no walking means no point. A window of 1 gives the plain per-second speed.
+ */
+export function rollingSpeedMmPerS(points: SecondPoint[], windowSeconds: number): (number | null)[] {
+  const half = Math.floor(Math.max(1, windowSeconds) / 2) * 1000;
+  let lo = 0;
+  let hi = 0; // points[lo, hi) lie inside the window
+  let distance = 0;
+  let walking = 0;
+  return points.map((p) => {
+    while (hi < points.length && points[hi].tMs <= p.tMs + half) {
+      if (points[hi].moving) { distance += points[hi].distanceMm; walking += 1; }
+      hi += 1;
+    }
+    while (points[lo].tMs < p.tMs - half) {
+      if (points[lo].moving) { distance -= points[lo].distanceMm; walking -= 1; }
+      lo += 1;
+    }
+    return p.moving && walking > 0 ? distance / walking : null;
   });
 }
 

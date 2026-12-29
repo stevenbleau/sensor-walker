@@ -2,10 +2,11 @@
 
 import { describe, expect, test } from "vitest";
 import {
-  avgSpeedMmPerS, avgWeightLb, buildDayView, buildPeriodView, byHour, byMonth, byWalkMinute, dateSegment, goalProgress,
-  neededRange, overlappingGoals, rangeTotals, secondPoints, sumTotals, toTotals,
+  avgSpeedMmPerS, avgWeightLb, buildDayView, buildPeriodView, byDay, byHour, byMonth, byWalkMinute, dateSegment, distanceMmOrGap, goalProgress,
+  neededRange, overlappingGoals, rangeTotals, rollingSpeedMmPerS, secondPoints, sumTotals, toTotals,
   type DailyRow, type Goal, type MinuteRow,
 } from "../../src/lib/aggregate";
+import { distanceIn, distanceTextIn, distanceUnitFor } from "../../src/lib/format";
 import { comparison, customBucketKind, nextWeek, periodOf, shiftPeriod } from "../../src/lib/periods";
 import { dayEndUtc, dayStartUtc, hourSlots, localDate } from "../../src/lib/tz";
 
@@ -302,5 +303,57 @@ describe("the latest walk, every second", () => {
     expect(minutes[0].avgLb).toBeCloseTo((110 + 112 + 0.5) / 3, 9);
     expect(minutes[0].totals.activeSeconds).toBe(4);
     expect(minutes[1].avgLb).toBeCloseTo(100, 9);
+  });
+});
+
+// Milestone 3 addition: the speed and distance charts.
+describe("speed and distance for the charts", () => {
+  test("speed of a bucket is its distance over its walking seconds, never the mean of the days' speeds", () => {
+    // 100 s at 1,000 mm/s and 900 s at 500 mm/s. By hand: 550,000 mm / 1,000 s = 550 mm/s, not (1000 + 500) / 2.
+    const rows = [day("2026-06-01", 100, 100, { distance_mm: 100_000 }), day("2026-06-02", 900, 100, { distance_mm: 450_000 })];
+    const [month] = byMonth(rows, { start: "2026-06-01", end: "2026-06-30" }, ENOUGH);
+    expect(avgSpeedMmPerS(month.totals)).toBeCloseTo(550, 9);
+    expect(month.totals.distanceMm).toBe(550_000);
+  });
+
+  test("distance: used but not rolled is 0, no data at all is a gap; speed with no walking is a gap", () => {
+    const still: DailyRow = { day: "2026-06-02", active_seconds: 40, walking_seconds: 0, weight_sum_left_lb: 0, weight_sum_right_lb: 0, peak_weight_lb: null, distance_mm: 0 };
+    const [walked, leaned, missing] = byDay([day("2026-06-01", 600, 100), still], { start: "2026-06-01", end: "2026-06-03" }, ENOUGH);
+    expect(distanceMmOrGap(walked.totals)).toBe(300_000);
+    expect(distanceMmOrGap(leaned.totals)).toBe(0);
+    expect(avgSpeedMmPerS(leaned.totals)).toBeNull();
+    expect(distanceMmOrGap(missing.totals)).toBeNull();
+    expect(avgSpeedMmPerS(missing.totals)).toBeNull();
+  });
+
+  test("the rolling speed along a walk: distance in the window over walking seconds in the window", () => {
+    // Seconds 0 to 5 roll 10, 12, 14, 12, 10 and 0 counts on both wheels at 50 mm a count; then 3 s still.
+    const counts = [10, 12, 14, 12, 10, 0, 0, 0, 0];
+    const samples = counts.map((c, i) => ({ t: new Date(Date.UTC(2026, 5, 1, 12, 0, i)).toISOString(), l: 50, r: 50, lc: c, rc: c }));
+    const pts = secondPoints(samples, 2, 50);
+    expect(pts.map((p) => p.moving)).toEqual([true, true, true, true, true, true, false, false, false]);
+    const three = rollingSpeedMmPerS(pts, 3);
+    // By hand, mm in the window / walking seconds in the window:
+    expect(three[0]).toBeCloseTo((500 + 600) / 2, 9);
+    expect(three[1]).toBeCloseTo((500 + 600 + 700) / 3, 9);
+    expect(three[2]).toBeCloseTo((600 + 700 + 600) / 3, 9);
+    expect(three[4]).toBeCloseTo((600 + 500 + 0) / 3, 9);
+    expect(three[5]).toBeCloseTo((500 + 0) / 2, 9); // second 6 is not a walking second: it adds nothing to either sum
+    expect(three.slice(6)).toEqual([null, null, null]); // no walking, no point
+    // A window of 1 is the plain per-second speed, and over the walking seconds it adds up to the distance.
+    const one = rollingSpeedMmPerS(pts, 1);
+    expect(one.slice(0, 6)).toEqual([500, 600, 700, 600, 500, 0]);
+    expect(one.reduce((a: number, v) => a + (v ?? 0), 0)).toBe(2900);
+    expect(rollingSpeedMmPerS([], 5)).toEqual([]);
+  });
+
+  test("one distance unit for a whole chart: feet under 1,000 ft, miles from there", () => {
+    expect(distanceUnitFor(304.8 * 999)).toBe("ft");
+    expect(distanceUnitFor(304.8 * 1000)).toBe("mi");
+    expect(distanceIn(304.8 * 250, "ft")).toBeCloseTo(250, 9);
+    expect(distanceIn(1_609_344 / 2, "mi")).toBeCloseTo(0.5, 9);
+    expect(distanceTextIn(304.8 * 1234, "ft")).toBe("1,234 ft");
+    expect(distanceTextIn(304.8 * 528, "mi")).toBe("0.10 mi"); // a short day on a chart in miles keeps the chart's unit
+    expect(distanceTextIn(0, "mi")).toBe("0.00 mi");
   });
 });

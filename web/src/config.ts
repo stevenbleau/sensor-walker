@@ -14,6 +14,11 @@ export const config = {
   speedDecimals: 1,
   /** Distances under this many feet are shown in feet, longer ones in miles. [assumed] */
   feetBelow: 1000,
+  /**
+   * Latest view, speed chart: each point is the speed over this many seconds centered on it.
+   * One wheel count is about 50 mm, so plain per-second speed moves in coarse steps. [assumed]
+   */
+  latestSpeedWindowSeconds: 5,
   /** A goal's dates default to next week (plan section 8). */
   goalDefault: "next_week" as const,
   /** The recent average shown beside the goal input covers this many days up to today. [assumed] */

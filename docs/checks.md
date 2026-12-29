@@ -79,7 +79,7 @@ npm run check:m3
 
 It starts the local stack if needed, wipes the local database and reapplies every migration, loads
 the simulated year (`npm run sim:year`), writes the web app's local settings, builds the web app, and
-runs every milestone 3 test. About 1 minute 20 seconds, of which the browser tests are about 50 seconds. It leaves the
+runs every milestone 3 test. About 2 minutes, of which the browser tests are about 1 minute 20 seconds. It leaves the
 simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
 
 Order matters when running all three: `npm run check:m2` ends by deleting all simulated data. Run
@@ -104,6 +104,24 @@ manifest (`simulator/.local/manifest.json`), not from the app's own code.
 | (extra) plan section 8 "Other behavior": sign in and out, walker picker, simulated label, check-in notice, Zero, display factor, baseline, loading, error, offline, no third-party requests | `web/tests/e2e/07-states.spec.ts` |
 | Owner reviews the design | Steven. Not automated; `npm run shots:m3` makes the screenshots |
 
+Added after milestone 3 at Steven's request (speed and distance charts, and the layout at every width):
+
+| Acceptance check | Test file |
+| --- | --- |
+| Speed and distance charts show the simulator's known numbers: for each view, the plotted values and the sentence under the chart equal the manifest's sums for that period | `web/tests/e2e/08-metrics.spec.ts` (the seven tests named after the views) |
+| A missing day is a gap on all three metrics; a quiet day shows its real small values | `web/tests/e2e/08-metrics.spec.ts` ("a missing day is a gap…") |
+| The goal and baseline lines appear only on Weight | `web/tests/e2e/08-metrics.spec.ts` ("the goal line and the baseline line…") |
+| At 390, 600, 768, 1024, 1280 and 1440: no horizontal scroll on any view with each metric selected, and the metric switch is reachable | `web/tests/e2e/09-responsive.spec.ts` ("every view with … selected", once per metric) |
+| (extra) the switch by keyboard, its text alternative, the table following it, the choice kept in the URL across reload, back, views and dates | `web/tests/e2e/08-metrics.spec.ts` ("the switch…") |
+| (extra) at every width: no clipped or overlapping text, the chart fills its card and follows a resize, no lone narrow column; the layout steps; and proof that the check catches a broken layout | `web/tests/e2e/09-responsive.spec.ts` |
+| (extra) speed and distance arithmetic with no database: sums before dividing, 0 against a gap, the rolling speed by hand, one distance unit | `web/tests/unit/aggregate.test.ts` ("speed and distance for the charts") |
+
+In `08-metrics` the plotted values are read from the chart itself (each column of the chart carries
+its unrounded value) and compared with sums worked out in the test from the manifest. The Day view is
+by hour and the manifest is by day, so there the hours are checked to add up to the day. The Latest
+speed line is a 5-second rolling average, so its points are not compared one by one: the sentence and
+the per-minute bars and table are, and the rolling arithmetic is in the unit tests.
+
 | Command | What it does |
 | --- | --- |
 | `npm run web:dev` | Serves the app locally against the local stack |
@@ -111,7 +129,7 @@ manifest (`simulator/.local/manifest.json`), not from the app's own code.
 | `npm run web:env` | Writes the local settings file from the running stack (public key only) |
 | `npm run web:secrets` | Fails if a secret key is in `web/dist/` |
 | `npm run test:m3` | Runs the milestone 3 tests without resetting (needs the simulated year and a build) |
-| `npm run shots:m3` | Screenshots of every view and state at 390 and 1440 into `qa/report/` (git-ignored), named `m3-<nn>-<what>-<phone or wide>.png` |
+| `npm run shots:m3` | Screenshots of every view and state at 390 and 1440 into `qa/report/` (git-ignored), named `m3-<nn>-<what>-<phone or wide>.png`. The speed and distance charts are `m3-<nn>-speed-…` and `m3-<nn>-distance-…`; the sizes in between are `m3-size-<600, 768, 1024 or 1280>-<what>.png` |
 
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 

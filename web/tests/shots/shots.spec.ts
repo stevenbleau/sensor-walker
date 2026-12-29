@@ -202,3 +202,56 @@ test("a second walker with no data, and a login with no walker", async ({ page }
   await shot(page, "login-with-no-walker");
   expect(simLogin().email).not.toBe(unlinked.email);
 });
+
+// Milestone 3 addition: the metric switch (speed and distance charts) and the sizes in between.
+const METRIC_VIEWS = (): [string, string][] => {
+  const t = today();
+  return [
+    ["latest", "latest"], [`day/${addDays(t, -1)}`, "day"], ["week", "week-in-progress"], [`week/${fullWeeks(1)[0]}`, "week"],
+    [`month/${emptyWeek()}`, "month-with-gap"], ["month", "month-in-progress"], ["year", "year"], ["custom", "custom-30-days"],
+    [`custom/${addDays(t, -199)}/${t}`, "custom-by-month"],
+    [`custom/${addDays(t, -27)}/${t}?b=${addDays(t, -55)}_${addDays(t, -28)}`, "custom-two-ranges"],
+  ];
+};
+const withM = (route: string, metric: string) => `${route}${route.includes("?") ? "&" : "?"}m=${metric}`;
+
+test("speed and distance charts on every view", async ({ page }) => {
+  await signIn(page);
+  for (const metric of ["speed", "distance"]) {
+    for (const [route, name] of METRIC_VIEWS()) {
+      await open(page, withM(route, metric)); await shot(page, `${metric}-${name}`);
+    }
+    await open(page, withM(`week/${fullWeeks(1)[0]}`, metric));
+    await showAs(page, "Table"); await shot(page, `${metric}-week-table`); await showAs(page, "Chart");
+    await open(page, withM("latest", metric));
+    await showAs(page, "Table"); await shot(page, `${metric}-latest-table`); await showAs(page, "Chart");
+  }
+});
+
+test("the sizes in between: 600, 768, 1024 and 1280", async ({ page }) => {
+  test.skip(test.info().project.name !== "shots-phone", "sets its own sizes; once is enough");
+  const [w1] = fullWeeks(1);
+  await withDb(async (d) => {
+    await clearUserData(d);
+    await insertGoal(d, { start: w1, end: addDays(w1, 6), target: 110, direction: "at_or_under" });
+  });
+  await signIn(page);
+  mkdirSync(reportDir, { recursive: true });
+  const snap = async (width: number, name: string) => {
+    await settled(page);
+    const style = await page.addStyleTag({ content: ".shell{position:relative}.tabbar{position:absolute!important}" });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: join(reportDir, `m3-size-${width}-${name}.png`), fullPage: true });
+    await style.evaluate((el) => (el as Element).remove());
+  };
+  for (const width of [600, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, `week/${w1}`); await snap(width, "week");
+    await open(page, `week/${w1}?m=speed`); await snap(width, "week-speed");
+    await open(page, `week/${w1}?m=distance`); await snap(width, "week-distance");
+    await showAs(page, "Table"); await snap(width, "week-distance-table"); await showAs(page, "Chart");
+    if (width === 600 || width === 1280) continue;
+    for (const route of ["month", "latest", "goals", "walker"]) { await open(page, route); await snap(width, route); }
+  }
+  await withDb((d) => clearUserData(d));
+});

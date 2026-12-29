@@ -36,6 +36,25 @@ export const distanceText = (mm: number | null) => {
   return d.unit ? `${d.value} ${d.unit}` : d.value;
 };
 
+// A chart or a pair of figures uses ONE distance unit, picked by the same rule from its largest value.
+export type DistanceUnit = "ft" | "mi";
+
+export function distanceUnitFor(largestMm: number): DistanceUnit {
+  return largestMm / config.mmPerFoot < config.feetBelow ? "ft" : "mi";
+}
+
+/** Millimeters as a number in the given unit (for plotting). */
+export function distanceIn(mm: number, unit: DistanceUnit): number {
+  const feet = mm / config.mmPerFoot;
+  return unit === "ft" ? feet : feet / config.feetPerMile;
+}
+
+/** "602 ft" · "0.55 mi", in the unit given rather than the one the value would pick for itself. */
+export function distanceTextIn(mm: number, unit: DistanceUnit): string {
+  const v = distanceIn(mm, unit);
+  return unit === "ft" ? `${Math.round(v).toLocaleString("en-US")} ft` : `${v.toFixed(v < 10 ? 2 : 1)} mi`;
+}
+
 /** 45 s, 23 min, 1 h 47 min. */
 export function fmtDuration(seconds: number): { value: string; unit: string } {
   if (seconds < 60) return { value: String(Math.round(seconds)), unit: "s" };
