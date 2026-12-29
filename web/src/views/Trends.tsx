@@ -23,8 +23,8 @@ import {
   type Bucket, type DailyRow, type Goal, type PeriodView, type Totals, type WalkRow,
 } from "../lib/aggregate";
 import {
-  bucketLabel, bucketLongLabel, differenceText, distanceDifference, distanceIn, distanceText, distanceTextIn, distanceUnitFor, durationText, fmtDate, fmtDay,
-  fmtDistance, fmtDuration, fmtLb, fmtMonthDay, fmtRange, fmtSpeed, fmtTime, fmtWeekday, fmtWhen, goalPhrase, minutesWords, mmPerSToMph, periodPhrase,
+  bucketLabel, bucketLongLabel, differenceText, distanceDifference, distanceDifferenceIn, distanceIn, distanceListText, distanceTextIn, distanceUnitFor, durationText, fmtDate, fmtDay,
+  fmtDistance, fmtDuration, fmtLb, fmtTarget, fmtMonthDay, fmtRange, fmtSpeed, fmtTime, fmtWeekday, fmtWhen, goalPhrase, minutesWords, mmPerSToMph, periodPhrase,
   periodTitle, previousLabel, previousPhrase, relativeName, speedDifference, type DistanceUnit,
 } from "../lib/format";
 import { inRange, overlaps, periodOf, shiftPeriod, type PeriodKind, type Range } from "../lib/periods";
@@ -92,8 +92,8 @@ function metricView(metric: Metric, unit: DistanceUnit): MetricView {
     return {
       label: "Distance", unit,
       value: (t) => { const mm = distanceMmOrGap(t); return mm === null ? null : distanceIn(mm, unit); },
-      raw: distanceMmOrGap, text: (t) => distanceTextIn(t.distanceMm, unit),
-      say: (v) => (unit === "ft" ? `${Math.round(v).toLocaleString("en-US")} ft` : `${v.toFixed(v < 10 ? 2 : 1)} mi`),
+      raw: distanceMmOrGap, text: (t) => distanceListText(t.distanceMm, unit),
+      say: (v) => (unit === "ft" ? `${Math.round(v).toLocaleString("en-US")} ft` : `${v.toFixed(2)} mi`),
       empty: "no data recorded", tail: " in total", variant: "bars", minSpan: unit === "ft" ? 10 : 0.01,
       chartWords: `Bar chart of distance in ${unit === "ft" ? "feet" : "miles"}`,
     };
@@ -105,7 +105,10 @@ function metricView(metric: Metric, unit: DistanceUnit): MetricView {
   };
 }
 
-/** Distance, Speed, Weight: links, so the choice is in the URL and the back button undoes it. */
+/**
+ * Distance, Speed, Weight: links, so the choice is in the URL and the back button undoes it.
+ * It sits above the headline card it changes, directly under the period switch and the date row.
+ */
 function MetricSwitch() {
   const { metric, path, query } = useContext(MetricCtx);
   return (
@@ -252,7 +255,7 @@ export function TrendsPage({ route }: { route: Route }) {
         label="View" testId="view-switch" value={target.kind}
         options={KINDS.map((k) => ({ ...k, href: hrefFor(k.value, target, today, metric) }))}
       />
-      {target.kind === "latest" && <LatestView />}
+      {target.kind === "latest" && <><MetricSwitch /><LatestView /></>}
       {target.kind === "day" && <DayView date={target.range.start} goals={goals.data ?? []} baseline={baseline} onGoalsChanged={goals.reload} />}
       {target.kind !== "latest" && target.kind !== "day" && (
         <RangeView kind={target.kind} range={target.range} compareRange={target.compare} goals={goals.data ?? []} baseline={baseline} onGoalsChanged={goals.reload} />
@@ -356,6 +359,7 @@ function RangeView({ kind, range, compareRange, ...overlay }: { kind: "week" | "
   return (
     <>
       {kind === "custom" ? <RangeFields range={range} compare={compareRange} /> : <DateNav kind={kind} range={range} />}
+      <MetricSwitch />
       {data.error ? <ErrorState error={data.error} onRetry={data.reload} offline={!online} />
         : !view || data.loading ? <Loading />
         : <PeriodBody view={view} heights={data.data?.heights ?? []} {...overlay} />}
@@ -388,6 +392,7 @@ function DayView({ date, ...overlay }: { date: DateStr } & Overlay) {
   return (
     <>
       <DateNav kind="day" range={periodOf("day", date)} />
+      <MetricSwitch />
       {data.error ? <ErrorState error={data.error} onRetry={data.reload} offline={!online} />
         : !view || data.loading ? <Loading />
         : <PeriodBody view={view} heights={data.data?.heights ?? []} {...overlay} />}
@@ -466,8 +471,10 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
   const compareName = compare?.source === "previous" && view.kind !== "custom" && view.kind !== "day"
     ? previousLabel(view.kind, view.range, compare.summary.range, compare.partial, today)
     : compare ? fmtRange(compare.summary.range) : "";
-  // Distance is plotted in one unit for the whole chart, picked from its largest bar; the two
-  // figures in the sentence share one unit too, picked from the larger of them.
+  // One distance unit for the whole list and its chart, picked from the largest bucket of this
+  // period and the previous one together: the values, the previous values, the differences, the
+  // dots and what one dot stands for, the table's columns and the sentence under the chart all use
+  // it. The running total is a different, larger number: its chart has one unit of its own.
   const largest = (list: Totals[]) => Math.max(0, ...list.map((t) => t.distanceMm));
   const chartUnit = distanceUnitFor(largest([...buckets, ...(compare?.buckets ?? [])].map((b) => b.totals)));
   const mv = metricView(metric, chartUnit);
@@ -492,10 +499,10 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
   const weightGoals = metric === "weight" ? goalsHere : [];
   for (const g of weightGoals) {
     const seg = dateSegment(buckets, goalRange(g));
-    if (seg) lines.push({ kind: "goal", ...seg, value: g.target_lb * factor });
+    if (seg) lines.push({ kind: "goal", ...seg, value: g.target_lb * factor, label: `Goal ${goalPhrase(g.direction, g.target_lb * factor)}`, shortLabel: `Goal ${fmtTarget(g.target_lb * factor)} lb` });
   }
   const showBaseline = metric === "weight" && baseline !== null && baselineAvg !== null;
-  if (showBaseline) lines.push({ kind: "baseline", from: 0, to: buckets.length, value: baselineAvg as number });
+  if (showBaseline) lines.push({ kind: "baseline", from: 0, to: buckets.length, value: baselineAvg as number, label: `Baseline ${fmtLb(baselineAvg)} lb` });
   const markers = (metric === "weight" ? heights : []).map((h) => {
     const d = localDate(Date.parse(h.t), walker.time_zone);
     const seg = dateSegment(buckets, { start: d, end: d });
@@ -534,6 +541,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
   ];
   const none = (text: string) => <span className="muted">{text}</span>;
   const tableRunning = runningTotals(buckets, today, Date.now());
+  const tableRunningUnit = distanceUnitFor(Math.max(0, ...tableRunning.map((r) => r.totalMm ?? 0)));
   const rows: Row[] = buckets.map((b, i) => {
     const cmp = compare?.buckets[i];
     const mph = speedMph(b.totals);
@@ -552,9 +560,9 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
         peak: b.totals.peakLb === null ? "" : `${fmtLb(b.totals.peakLb)} lb`,
         speed: mph === null ? (metric === "speed" ? none("No walking") : "") : <span data-value={mph}>{fmtSpeed(avgSpeedMmPerS(b.totals))} mph</span>,
         distance: metric === "distance"
-          ? (mm === null ? (b.range.start > today ? "" : none("No data")) : b.totals.walkingSeconds === 0 ? none("No walking") : <span data-value={mm}>{distanceTextIn(mm, chartUnit)}</span>)
-          : b.totals.distanceMm ? distanceText(b.totals.distanceMm) : "",
-        running: tableRunning[i].totalMm === null ? "" : <span data-value={tableRunning[i].totalMm as number} data-nodata={tableRunning[i].noData ? "true" : undefined}>{distanceText(tableRunning[i].totalMm)}</span>,
+          ? (mm === null ? (b.range.start > today ? "" : none("No data")) : b.totals.walkingSeconds === 0 ? none("No walking") : <span data-value={mm}>{distanceListText(mm, chartUnit)}</span>)
+          : b.totals.distanceMm ? distanceListText(b.totals.distanceMm, chartUnit) : "",
+        running: tableRunning[i].totalMm === null ? "" : <span data-value={tableRunning[i].totalMm as number} data-nodata={tableRunning[i].noData ? "true" : undefined}>{distanceListText(tableRunning[i].totalMm as number, tableRunningUnit)}</span>,
       },
     };
   });
@@ -593,11 +601,13 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
   const seriesName = rel ?? periodTitle(view.kind, view.range);
   const beforeSeries = compare ? (compare.source === "previous" ? previousSeriesName(view.kind) : fmtRange(compare.summary.range)) : "";
 
-  const bucketMax = Math.max(0, ...[...buckets, ...(showCompareSeries ? compare!.buckets : [])].map((b) => distanceIn(b.totals.distanceMm, chartUnit)));
-  const step = dotStep(bucketMax, chartUnit === "ft" ? 1 : 0.01, config.dotMatrixMaxDots);
+  // A bucket that has not happened yet shows empty dots only: nothing of the previous period is drawn on it.
+  const drawn = buckets.flatMap((b, i) => (started(i) ? [b, ...(showCompareSeries && compare!.buckets[i] ? [compare!.buckets[i]] : [])] : []));
+  const bucketMax = Math.max(0, ...drawn.map((b) => distanceIn(b.totals.distanceMm, chartUnit)));
+  const step = dotStep(bucketMax, chartUnit === "ft" ? 1 : 0.01, config.dotMatrixMinDots, config.dotMatrixMaxDots);
   const todayIndex = buckets.findIndex((b) => inRange(today, b.range));
   const columns: MatrixColumn[] = useMatrix ? buckets.map((b, i) => {
-    const cmp = showCompareSeries ? compare!.buckets[i] : undefined;
+    const cmp = showCompareSeries && started(i) ? compare!.buckets[i] : undefined;
     const value = started(i) ? mv.value(b.totals) : null;
     const before = cmp ? mv.value(cmp.totals) : null;
     return {
@@ -701,7 +711,6 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
       </Card>}
 
       <Card className="chart-card" testId="chart-card">
-        <MetricSwitch />
         <Kicker aside={<DisplaySwitch display={display} onChange={setDisplay} />}>{`${mv.label} ${by}`}</Kicker>
         {display === "table" ? (
           <>
@@ -740,7 +749,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
             </div>
             <p className="readout" data-testid="readout" aria-live="polite">
               {selectedBucket
-                ? <>{bucketLongLabel(selectedBucket, walker.time_zone)}: {mv.value(selectedBucket.totals) === null ? "no data" : selectedBucket.totals.walkingSeconds === 0 ? "no walking" : <><strong>{distanceText(selectedBucket.totals.distanceMm)}</strong> over {durationText(selectedBucket.totals.walkingSeconds)} of walking</>}</>
+                ? <>{bucketLongLabel(selectedBucket, walker.time_zone)}: {mv.value(selectedBucket.totals) === null ? "no data" : selectedBucket.totals.walkingSeconds === 0 ? "no walking" : <><strong>{distanceListText(selectedBucket.totals.distanceMm, chartUnit)}</strong> over {durationText(selectedBucket.totals.walkingSeconds)} of walking</>}</>
                 : view.bucketKind === "month" ? "Select a month to open it." : `Select ${view.bucketKind === "hour" ? "an hour" : "a day"} to read its number.`}
             </p>
           </>
@@ -769,7 +778,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
       <StatTiles metric={metric} totals={summary.totals} enough={summary.enough} last="active" />
 
       {isDistance && (
-        <Card className="list-card" testId="bucket-list">
+        <Card className="list-card" testId="bucket-list" unit={chartUnit}>
           <Kicker aside={showCompareSeries ? `with ${beforeSeries.replace(/^The /, "the ")}` : undefined}>{LIST_TITLE[view.bucketKind]}</Kicker>
           <ul className="bucket-rows">
             {buckets.map((b, i) => ({ b, i })).filter(({ b, i }) => started(i) && (view.bucketKind !== "hour" || hasData(b.totals))).reverse().map(({ b, i }) => {
@@ -786,10 +795,10 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
                   <div className="bucket-main">
                     {state === "no-data" ? <span className="bucket-value bucket-none">No data</span>
                       : state === "no-walking" ? <span className="bucket-value bucket-none">No walking</span>
-                      : <span className="bucket-value" data-value={b.totals.distanceMm}>{distanceText(b.totals.distanceMm)}</span>}
-                    {cmp && <span className="bucket-before" data-value={hasData(cmp.totals) ? cmp.totals.distanceMm : ""}>{cmp.kind === "day" ? fmtMonthDay(cmp.range.start) : bucketLongLabel(cmp, walker.time_zone)} · {hasData(cmp.totals) ? distanceText(cmp.totals.distanceMm) : "no data"}</span>}
+                      : <span className="bucket-value" data-value={b.totals.distanceMm}>{distanceListText(b.totals.distanceMm, chartUnit)}</span>}
+                    {cmp && <span className="bucket-before" data-value={hasData(cmp.totals) ? cmp.totals.distanceMm : ""}>{cmp.kind === "day" ? fmtMonthDay(cmp.range.start) : bucketLongLabel(cmp, walker.time_zone)} · {hasData(cmp.totals) ? distanceListText(cmp.totals.distanceMm, chartUnit) : "no data"}</span>}
                   </div>
-                  <div className="bucket-diff">{both ? distanceDifference(b.totals.distanceMm, cmp.totals.distanceMm).text.replace("The same", "the same") : <span className="bucket-dash" aria-hidden="true" />}</div>
+                  <div className="bucket-diff">{both ? distanceDifferenceIn(b.totals.distanceMm, cmp.totals.distanceMm, chartUnit).text.replace("The same", "the same") : <span className="bucket-dash" aria-hidden="true" />}</div>
                 </li>
               );
             })}
@@ -840,21 +849,22 @@ export function WalksCard({ date }: { date: DateStr }) {
         <DataTable
           testId="walks-table" caption={`Walks on ${fmtDay(date)}`}
           columns={[{ key: "start", header: "Start" }, { key: "length", header: "Length", numeric: true }, { key: "distance", header: "Distance", numeric: true }, { key: "avg", header: "Average", numeric: true }]}
-          rows={walks.data.map((w) => walkRow(w, walker.time_zone, factor))}
+          rows={walks.data.map((w) => walkRow(w, walker.time_zone, factor, distanceUnitFor(Math.max(0, ...walks.data!.map((x) => Number(x.distance_mm))))))}
         />
       )}
     </Card>
   );
 }
 
-function walkRow(w: WalkRow, timeZone: string, factor: number): Row {
+/** One row of the walks table. The table has one distance unit, picked from its longest walk. */
+function walkRow(w: WalkRow, timeZone: string, factor: number, unit: DistanceUnit): Row {
   const t = walkTotals(w, factor);
   return {
     key: String(w.id),
     cells: {
       start: fmtTime(Date.parse(w.started_at), timeZone),
       length: durationText(t.walkingSeconds),
-      distance: distanceText(t.distanceMm),
+      distance: <span data-value={t.distanceMm}>{distanceListText(t.distanceMm, unit)}</span>,
       avg: <span data-value={avgWeightLb(t) ?? ""}>{fmtLb(avgWeightLb(t))} lb</span>,
     },
   };
@@ -906,7 +916,9 @@ function LatestView() {
   // Speed: a short rolling window (config.latestSpeedWindowSeconds), sums first. Distance: by minute, as bars.
   const window = config.latestSpeedWindowSeconds;
   const speeds = metric === "speed" ? rollingSpeedMmPerS(pts, window) : [];
-  const mv = metricView(metric, distanceUnitFor(Math.max(0, ...minutes.map((b) => b.totals.distanceMm))));
+  // One distance unit for the minutes of the walk, in the chart and in the table, whatever leads.
+  const minuteUnit = distanceUnitFor(Math.max(0, ...minutes.map((b) => b.totals.distanceMm)));
+  const mv = metricView(metric, minuteUnit);
   const lineMv = metricView(metric, distanceUnitFor(t.distanceMm));
   const wide = (c: Column): Column => ({ ...c, wideOnly: true });
   const col: Record<Metric, Column> = {
@@ -943,7 +955,6 @@ function LatestView() {
 
 
       <Card className="chart-card" testId="chart-card">
-        {pts.length > 0 && <MetricSwitch />}
         <Kicker aside={pts.length > 0 && <DisplaySwitch display={display} onChange={setDisplay} />}>
           {pts.length === 0 ? "Every second"
             : display === "table" || metric === "distance" ? `${mv.label} by minute`
@@ -967,7 +978,7 @@ function LatestView() {
                     avg: b.avgLb === null ? <span className="muted">No walking</span> : <span data-value={b.avgLb}>{fmtLb(b.avgLb)} lb</span>,
                     walking: durationText(b.totals.walkingSeconds),
                     speed: mph === null ? <span className="muted">No walking</span> : <span data-value={mph}>{fmtSpeed(avgSpeedMmPerS(b.totals))} mph</span>,
-                    distance: <span data-value={b.totals.distanceMm}>{metric === "distance" ? distanceTextIn(b.totals.distanceMm, mv.unit as DistanceUnit) : distanceText(b.totals.distanceMm)}</span>,
+                    distance: <span data-value={b.totals.distanceMm}>{distanceListText(b.totals.distanceMm, minuteUnit)}</span>,
                   },
                 };
               })}

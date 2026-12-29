@@ -23,7 +23,11 @@ export const config = {
   defaultMetric: "distance" as "distance" | "speed" | "weight",
   /** Distance by bucket is a dot matrix up to this many buckets (a week, a year by month); beyond it, the running total alone. [assumed] */
   dotMatrixMaxBuckets: 12,
-  /** The tallest column of the dot matrix is at most this many dots (and, by the steps used, at least about 8). [assumed] */
+  /**
+   * One dot of the dot matrix is a round number (1, 2, 2.5 or 5 times a power of ten), chosen so the
+   * tallest column is as near to this many dots as round numbers allow: 7 to 13 in practice. [assumed]
+   */
+  dotMatrixMinDots: 8,
   dotMatrixMaxDots: 12,
   /** A goal's dates default to next week (plan section 8). */
   goalDefault: "next_week" as const,

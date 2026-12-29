@@ -29,12 +29,16 @@ test("page: background, padding, the 48 px header and the page title in Title/Pa
   expect(await style(page.locator(".page-title"), TYPE)).toEqual(type(34, 40, 500, "-0.68px"));
   // The title sits 8 px in from the content edge.
   expect((await box(page.locator(".page-title"))).x).toBe(16 + 8);
-  // 16 px from the header to the period switch; 16 px from the controls to the cards; 8 px between cards.
+  // 16 px from the header to the period switch; the date row 8 px under it and the metric switch 8 px
+  // under that; 16 px from the controls to the cards; 8 px between cards.
   const sw = await box(page.getByTestId("view-switch"));
   expect(sw.y - (head.y + head.height)).toBe(16);
   const cards = await page.locator(".period > .card, .period > .stats").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
   const nav = await box(page.getByTestId("date-nav"));
-  expect(cards[0].top - (nav.y + nav.height)).toBe(16);
+  const metric = await box(page.getByTestId("metric-switch"));
+  expect(nav.y - (sw.y + sw.height)).toBe(8);
+  expect(metric.y - (nav.y + nav.height)).toBe(8);
+  expect(cards[0].top - (metric.y + metric.height)).toBe(16);
   for (let i = 1; i < cards.length; i++) expect(cards[i].top - cards[i - 1].bottom, `gap above card ${i + 1}`).toBe(8);
 });
 
@@ -57,8 +61,9 @@ test("period switch: height 44, padding 2, radius full, the active segment a dar
     const widths = await page.getByTestId(id).locator(".pill").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(new Set(widths).size, `${id}: ${widths}`).toBe(1);
   }
-  // The metric switch spans the card's content: 390 - 2 x 16 - 2 x 20.
-  expect((await box(page.getByTestId("metric-switch"))).width).toBe(318);
+  // The metric switch sits above the cards and spans the page's content, like the view switch: 390 - 2 x 16.
+  expect((await box(page.getByTestId("metric-switch"))).width).toBe(358);
+  expect((await box(page.getByTestId("view-switch"))).width).toBe(358);
 });
 
 test("cards: radius 28, padding 20, flat; the headline card's number, unit, kicker and spacing", async ({ page }) => {

@@ -180,7 +180,7 @@ test("Goals, Walker and the sign-in page at every size", async ({ page }) => {
   }
 });
 
-test("the layout steps: one column, then a row of stats and paired cards, then the sidebar, then the chart beside the side cards", async ({ page }) => {
+test("the layout steps: one column, then a row of stats and paired cards, then the sidebar with the stats beside the headline, then the chart beside the side cards", async ({ page }) => {
   await signIn(page);
   await open(page, `week/${fullWeeks(1)[0]}?m=weight`);
   const layout = () => page.evaluate(() => {
@@ -200,8 +200,9 @@ test("the layout steps: one column, then a row of stats and paired cards, then t
 
   for (const w of [390, 600]) expect(seen[w], String(w)).toMatchObject({ tabbar: true, sidebar: false, statRows: 2, sideColumns: 1, sideBesideChart: false });
   expect(seen[768]).toMatchObject({ tabbar: true, sidebar: false, statRows: 1, sideColumns: 2, sideBesideChart: false });
-  expect(seen[1024]).toMatchObject({ tabbar: false, sidebar: true, statRows: 1, sideColumns: 2, sideBesideChart: false });
-  for (const w of [1280, 1440]) expect(seen[w], String(w)).toMatchObject({ tabbar: false, sidebar: true, statRows: 2, sideColumns: 1, sideBesideChart: true });
+  // From 1024 the stats sit beside the headline (12-polish.spec.ts): two by two, then in one row from 1280.
+  expect(seen[1024]).toMatchObject({ tabbar: false, sidebar: true, statRows: 2, sideColumns: 2, sideBesideChart: false });
+  for (const w of [1280, 1440]) expect(seen[w], String(w)).toMatchObject({ tabbar: false, sidebar: true, statRows: 1, sideColumns: 1, sideBesideChart: true });
 
   // The chart resizes with its card at every step, and is never squeezed below a phone's width.
   for (const w of WIDTHS) {

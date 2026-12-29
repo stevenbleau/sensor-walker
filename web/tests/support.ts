@@ -87,6 +87,12 @@ export function distance(mm: number): string {
   const miles = feet / 5280;
   return `${miles.toFixed(miles < 10 ? 2 : 1)} mi`;
 }
+/** The one unit of a list, a table column or a chart: feet when its largest value is under 1,000 ft, miles otherwise. */
+export const listUnit = (mms: number[]): "ft" | "mi" => (Math.max(0, ...mms) / 304.8 < 1000 ? "ft" : "mi");
+/** A distance inside such a list: feet as whole numbers, miles with two decimals. Written out by hand, not with the app's code. */
+export function inList(mm: number, unit: "ft" | "mi"): string {
+  return unit === "ft" ? `${Math.round(mm / 304.8).toLocaleString("en-US")} ft` : `${(mm / 1_609_344).toFixed(2)} mi`;
+}
 export function duration(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)} s`;
   const minutes = Math.round(seconds / 60);

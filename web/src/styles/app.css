@@ -106,9 +106,10 @@ input[type=date]:focus, input[type=date]:focus-within { outline: 2px solid var(-
   max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4);
 }
 .stack { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-/* The controls above the cards: the view switch, then the date row 8 below it, then 16 to the cards. */
+/* The controls above the cards: the view switch, the date row 8 below it, the metric switch 8 below that, then 16 to the cards. */
 .stack > .pills, .datenav, .rangefields { margin-bottom: var(--space-2); }
-.stack > .pills:has(+ .datenav), .stack > .pills:has(+ .rangefields) { margin-bottom: 0; }
+/* The view switch, the date row and the metric switch follow each other 8 apart; 16 after the last. */
+.stack > :is(.pills, .datenav, .rangefields):has(+ :is(.pills, .datenav, .rangefields)) { margin-bottom: 0; }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--size-round); padding: 0 var(--space-2); }
 .page-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); min-width: 0; }
@@ -285,7 +286,10 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 .chart-compare-dot { fill: var(--color-neutral-400); }
 .chart-now { fill: var(--color-text); }
 .chart-line-goal { stroke: var(--color-text); stroke-width: 1; stroke-dasharray: 4 3; }
-.chart-line-baseline { stroke: var(--color-text-muted); stroke-width: 1.5; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+/* The baseline: a row of round neutral-400 dots, heavier than the goal's thin dark dashes. */
+.chart-line-baseline { stroke: var(--color-neutral-400); stroke-width: 2.5; stroke-dasharray: 0.1 6; stroke-linecap: round; }
+/* A line's label, at its end, in Body/Small: the goal's in text, the baseline's in muted. */
+.chart-line-label-goal { fill: var(--color-text); }
 .chart-marker { stroke: var(--color-neutral-400); stroke-width: 1; stroke-dasharray: 2 3; }
 .chart-bar { fill: var(--color-accent); }
 .chart-bar-now { fill: var(--color-text); }
@@ -369,9 +373,13 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 /* The second chart, and the table's extra columns (the two metrics not chosen, and the peak),
    appear when the card itself is wide enough for them, whatever the window size. */
 .chart-card { container-type: inline-size; }
+/* Both charts from a card 520 wide inside: one under the other until there is room for each
+   heading on one line, then side by side from 640, the running total taking the larger share. */
 @container (min-width: 520px) {
-  .visuals-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .visuals-two .visual-total { display: flex; }
+}
+@container (min-width: 640px) {
+  .visuals-two { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 @container (min-width: 700px) {
   .table .wider-only { display: table-cell; }
@@ -448,7 +456,8 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 /* ---------------------------------------------------------------- growing with the window (not in Figma)
    Under 600: the phone layout. From 600: a wider column. From 768: stats in one row, side cards
    and the Goals and Walker pages in two columns; cards 12 apart. From 1024: the sidebar replaces
-   the bottom nav. From 1280: the chart and the side cards sit side by side.
+   the bottom nav, and the headline and the stats are one card. From 1280: that card spans the
+   page, and the chart and the side cards sit side by side.
    The same tokens, type styles and card rules at every size. */
 
 @media (min-width: 600px) {
@@ -491,19 +500,37 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
   .notice { flex-direction: column; }
 }
 
+/* From 1024 the headline and the four stats are one card: the headline on the left, the stats on
+   the right, a rule between them. No card is stretched around a few lines of text. They stay two
+   elements (the stats come after the chart on a phone), drawn as the two halves of one card. */
+@media (min-width: 1024px) {
+  .period { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .period > .hero { grid-column: 1; grid-row: 1; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .period > .stats {
+    grid-column: 2; grid-row: 1; position: relative; margin-left: calc(var(--space-3) * -1);
+    border-top-left-radius: 0; border-bottom-left-radius: 0; grid-template-columns: 1fr 1fr; align-content: center;
+  }
+  .period > .stats::before { content: ""; position: absolute; left: 0; top: var(--space-5); bottom: var(--space-5); width: var(--size-rule); background: var(--color-divider); }
+  .period > .stats .stat { border-left: 0; }
+  .period > .stats .stat:nth-child(even) { border-left: var(--size-rule) solid var(--color-divider); }
+  .period > .stats .stat:nth-child(n + 3) { border-top: var(--size-rule) solid var(--color-divider); }
+  .period > .chart-card, .period > .list-card, .period > .side { grid-column: 1 / -1; }
+}
+
+/* From 1280 that card runs across the whole width with the four stats in one row; under it the
+   chart and the list, with the goal and walks cards beside them. */
 @media (min-width: 1280px) {
   .rangepair { grid-template-columns: 168px 168px auto; }
   .rangepair .button { grid-column: auto; }
 
-  .period { grid-template-columns: repeat(4, minmax(0, 1fr)) 340px; align-items: start; }
-  .hero { grid-column: 1 / 5; grid-row: 1; min-height: 100%; }
-  .stats { grid-column: 5; grid-row: 1; grid-template-columns: 1fr 1fr; height: 100%; align-content: center; }
-  .stats .stat { border-left: 0; }
-  .stats .stat:nth-child(even) { border-left: var(--size-rule) solid var(--color-divider); }
-  .stats .stat:nth-child(n + 3) { border-top: var(--size-rule) solid var(--color-divider); }
-  .chart-card { grid-column: 1 / 5; grid-row: 2; }
-  .list-card { grid-column: 1 / 5; grid-row: 3; }
+  .period { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) 340px; align-items: start; }
+  .period > .hero { align-self: stretch; }
+  .period > .stats { grid-column: 2 / 4; align-self: stretch; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .period > .stats .stat:nth-child(n) { border-top: 0; border-left: var(--size-rule) solid var(--color-divider); }
+  .period > .stats .stat:first-child { border-left: 0; }
+  .period > .chart-card { grid-column: 1 / 3; grid-row: 2; }
+  .period > .list-card { grid-column: 1 / 3; grid-row: 3; }
   /* The side cards stay in view while a long list scrolls, so a tapped day's walks are always beside it. */
-  .side { grid-column: 5; grid-row: 2 / span 2; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: var(--space-4); }
+  .period > .side { grid-column: 3; grid-row: 2 / span 2; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: var(--space-4); }
   .goals-layout { grid-template-columns: minmax(0, 1fr) 400px; }
 }

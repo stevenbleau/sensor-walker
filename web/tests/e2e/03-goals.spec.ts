@@ -125,8 +125,11 @@ test("at the end: the final average and met or not met, in both directions, reco
     expect(row.final_walking_seconds).toBe(c.e.walkingSeconds);
     expect(row.recorded_at).not.toBeNull();
   }
-  // Past goals are kept, and all four are listed.
+  // Past goals are kept, and all four are listed. The count beside the heading is a count ("4 goals"),
+  // not a result: it used to read "4 kept", which looked like "4 met".
   await expect(page.getByTestId("past-goals").getByTestId("goal-item")).toHaveCount(4);
+  await expect(page.getByTestId("past-count")).toHaveText("4 goals");
+  await expect(page.getByTestId("past-goals").locator(".kicker-row")).not.toContainText(/kept|met/i);
   // Met and not met look the same apart from the words: no color for one or the other.
   const colors = await page.getByTestId("past-goals").getByTestId("goal-chip").evaluateAll((chips) =>
     chips.map((c) => getComputedStyle(c).backgroundColor + "|" + getComputedStyle(c).color));

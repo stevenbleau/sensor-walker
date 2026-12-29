@@ -13,7 +13,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import {
-  addDays, clearUserData, distance, emptyWeek, expected, expectNumber, fullWeeks, insertGoal, JUDGING, lb, manifest, mondayOf, open, showAs,
+  addDays, clearUserData, distance, emptyWeek, expected, expectNumber, fullWeeks, inList, insertGoal, JUDGING, lb, listUnit, manifest, mondayOf, open, showAs,
   signIn, today, walkerId, withDb, withM, type Expected,
 } from "../support";
 
@@ -198,12 +198,13 @@ test("the running total at each bucket is the manifest's cumulative sum; a missi
       for (const d of missing) await expect(page.locator(`[data-testid=dot-matrix] g[data-col="${days.findIndex((x) => x.date === d.date)}"] circle.matrix-track`)).toHaveCount(0);
     } else await expect(page.getByTestId("dot-matrix")).toHaveCount(0);
 
-    // The list says it in words: "No data", never a distance of zero.
+    // The list says it in words: "No data", never a distance of zero. Its distances share one unit.
     const list = page.getByTestId("bucket-list");
     await expect(list.locator("li")).toHaveCount(days.length);
+    const rowUnit = (await list.getAttribute("data-unit")) as "ft" | "mi";
     for (const d of days) {
       const row = list.locator(`li[data-key="${d.date}"]`);
-      await expect(row.locator(".bucket-value")).toHaveText(hasData(d.e) ? (d.e.walkingSeconds > 0 ? distance(d.e.distanceMm) : "No walking") : "No data");
+      await expect(row.locator(".bucket-value")).toHaveText(hasData(d.e) ? (d.e.walkingSeconds > 0 ? inList(d.e.distanceMm, rowUnit) : "No walking") : "No data");
     }
 
     // The Table alternative carries the same running total.
@@ -225,17 +226,20 @@ test("the list: each day with the previous period's same day and the difference 
   await expect(list.locator(".kicker")).toHaveText("Day by day");
   // Newest first.
   expect(await list.locator("li").evaluateAll((els) => els.map((el) => el.getAttribute("data-key")))).toEqual([6, 5, 4, 3, 2, 1, 0].map((i) => addDays(monday, i)));
+  // One unit for the whole list, from its largest value, this week and the week before together.
+  const unit = listUnit(Array.from({ length: 14 }, (_, i) => expected(addDays(monday, i - 7), addDays(monday, i - 7)).distanceMm));
+  await expect(list).toHaveAttribute("data-unit", unit);
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i);
     const now = expected(d, d);
     const before = expected(addDays(d, -7), addDays(d, -7));
     const row = list.locator(`li[data-key="${d}"]`);
-    await expect(row.locator(".bucket-value")).toHaveText(distance(now.distanceMm));
+    await expect(row.locator(".bucket-value")).toHaveText(inList(now.distanceMm, unit));
     near(Number(await row.locator(".bucket-before").getAttribute("data-value")), before.distanceMm, `${d}: the same day the week before`);
-    await expect(row.locator(".bucket-before")).toContainText(distance(before.distanceMm));
+    await expect(row.locator(".bucket-before")).toContainText(inList(before.distanceMm, unit));
     const diff = now.distanceMm - before.distanceMm;
-    const size = distance(Math.abs(diff));
-    await expect(row.locator(".bucket-diff")).toHaveText(size === "0 ft" ? "the same" : `${size} ${diff > 0 ? "more" : "less"}`);
+    const size = inList(Math.abs(diff), unit);
+    await expect(row.locator(".bucket-diff")).toHaveText(Number(size.split(" ")[0].replace(",", "")) === 0 ? "the same" : `${size} ${diff > 0 ? "more" : "less"}`);
   }
   // More and less look the same: one color, one weight.
   const styles = await list.locator(".bucket-diff").evaluateAll((els) => [...new Set(els.map((el) => { const s = getComputedStyle(el); return `${s.color} ${s.fontWeight}`; }))]);

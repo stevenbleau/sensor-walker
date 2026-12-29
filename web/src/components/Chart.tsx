@@ -1,12 +1,15 @@
 // The app's one chart: a thin teal line, a dark "now" dot, a grey comparison series, dashed goal
 // lines for their dates only, and gaps left open. Never draws a missing value as zero.
+// A goal is a 1 px dashed line in text; a baseline is a row of round neutral-400 dots, so the two
+// are told apart on the chart itself. Each carries its label at its end ("Goal 108 lb or under",
+// "Baseline 122.5 lb"), put where it touches no data, no other line or label and not the axis.
 // Totals (distance) are drawn as bars from zero instead: teal, the comparison in grey beside them,
 // the latest one dark. A bar of zero is a short stub; a missing value is no bar at all.
 // Each chart has a Table alternative (see DataTable), so this SVG is described, not read out.
 // Sizes are the Figma line chart's (docs/design-spec.md): a 36 px scale column, the plot 160 high and
 // 8 px from it, 7 px points, a 10 px dot for now, and under the plot one or two centred lines a column.
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWidth } from "../hooks";
 
 export interface ChartPoint {
@@ -38,6 +41,10 @@ export interface ChartLine {
   from: number;
   to: number;
   value: number;
+  /** Written on the chart at the line's end, in Body/Small: "Goal 108 lb or under". */
+  label?: string;
+  /** Used where the full label has no free place: "Goal 108 lb". */
+  shortLabel?: string;
 }
 
 export interface ChartMarker { at: number; label: string }
@@ -104,6 +111,79 @@ function niceScale(values: number[], minSpan: number, fromZero: boolean): Scale 
 
 const tickText = (t: number, decimals: number) => t.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
+// ---------------------------------------------------------------- labels on the goal and baseline lines
+
+interface Box { x: number; y: number; w: number; h: number }
+interface Obstacles { segments: [number, number, number, number][]; circles: [number, number, number][]; boxes: Box[] }
+
+/** The label sits 4 px off its own line and keeps 3 px clear of everything else. The room a label of Body/Small takes: about 6.8 px a character at 13 px (a little more than it needs), one 16 px line. */
+const LABEL_CHAR_W = 6.8, LABEL_GAP_Y = 4, LABEL_PAD = 3;
+
+let measure: CanvasRenderingContext2D | null | undefined;
+/** The width of a label in Body/Small, measured where there is a browser and estimated otherwise, with 4 px to spare. */
+function labelWidth(text: string): number {
+  if (measure === undefined) {
+    measure = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    if (measure) measure.font = '400 13px "Plus Jakarta Sans", system-ui, sans-serif';
+  }
+  return Math.ceil(measure ? measure.measureText(text).width + 4 : text.length * LABEL_CHAR_W + 2);
+}
+
+/** Does the segment touch the box? (Liang and Barsky's clipping test.) */
+function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = x2 - x1, dy = y2 - y1;
+  for (const [p, q] of [[-dx, x1 - b.x], [dx, b.x + b.w - x1], [-dy, y1 - b.y], [dy, b.y + b.h - y1]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+    else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+
+function circleHitsBox(cx: number, cy: number, r: number, b: Box): boolean {
+  const nx = Math.max(b.x, Math.min(cx, b.x + b.w)), ny = Math.max(b.y, Math.min(cy, b.y + b.h));
+  return (cx - nx) ** 2 + (cy - ny) ** 2 < r * r;
+}
+
+const boxesTouch = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+function isFree(box: Box, o: Obstacles): boolean {
+  const padded = { x: box.x - LABEL_PAD, y: box.y - LABEL_PAD, w: box.w + 2 * LABEL_PAD, h: box.h + 2 * LABEL_PAD };
+  return !o.segments.some((s) => segmentHitsBox(s[0], s[1], s[2], s[3], padded))
+    && !o.circles.some((c) => circleHitsBox(c[0], c[1], c[2], padded))
+    && !o.boxes.some((b) => boxesTouch(padded, b));
+}
+
+/**
+ * Where a line's label goes: at the line's end, just above it or just below it; if neither is
+ * free, step by step back along the line. Inside the plot, clear of everything in `obstacles`.
+ * Null when there is no free place, or the line is under half as long as the label: the label is then left out (the legend still names the line)
+ * rather than drawn over data.
+ */
+export function placeLineLabel(
+  text: string, line: { x1: number; x2: number; y: number }, plot: { left: number; right: number; top: number; bottom: number }, obstacles: Obstacles,
+): Box | null {
+  const w = labelWidth(text);
+  const h = LINE_H;
+  // A line much shorter than its label (a week's goal on a year of months) is not labeled: the text would not read as its.
+  if (plot.right - plot.left < w || line.x2 - line.x1 < w / 2) return null;
+  const clamp = (x: number) => Math.min(Math.max(x, plot.left), plot.right - w);
+  const atEnd = clamp(line.x2 - w), atStart = clamp(line.x1);
+  const xs = [atEnd];
+  const steps = Math.max(1, Math.ceil(Math.abs(atStart - atEnd) / 6));
+  for (let k = 1; k <= steps; k++) { const x = atEnd + ((atStart - atEnd) * k) / steps; if (Math.abs(x - xs[xs.length - 1]) > 1) xs.push(x); }
+  for (const x of xs) {
+    for (const y of [line.y - LABEL_GAP_Y - h, line.y + LABEL_GAP_Y]) {
+      const box = { x, y, w, h };
+      if (y < plot.top || y + h > plot.bottom) continue;
+      if (isFree(box, obstacles)) return box;
+    }
+  }
+  return null;
+}
+
 /** A bar with a rounded top, standing on the axis. */
 function barPath(x: number, w: number, top: number, bottom: number): string {
   const r = Math.max(0, Math.min(6, w / 2, bottom - top));
@@ -136,6 +216,9 @@ export function Chart({
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const width = Math.max(useWidth(wrap), 240);
+  // Labels are measured in the app's font: place them again once it has loaded.
+  const [, setFontsReady] = useState(false);
+  useEffect(() => { void document.fonts?.ready.then(() => setFontsReady(true)); }, []);
   const bars = variant === "bars";
   const say = format ?? ((v: number) => `${v.toFixed(1)} ${unit}`);
 
@@ -174,6 +257,33 @@ export function Chart({
   const xTicks: { at: number; label: string; sub?: string }[] = ticks ?? points.map((p, i) => ({ at: i + 0.5, label: p.label, sub: p.sub })).filter((_, i) => i % step === 0);
   const showDots = !bars && !dense && points.length <= 62;
   const r = points.length > 40 ? 2.5 : POINT_R;
+
+  // Labels on the goal and baseline lines: clear of the data, of every line, of each other and of the axis.
+  const lineSpans = lines.map((l) => ({ x1: X(l.from), x2: X(l.to), y: Y(l.value) }));
+  const obstacles: Obstacles = { segments: [], circles: [], boxes: [] };
+  if (lines.some((l) => l.label)) {
+    for (const s of lineSpans) obstacles.segments.push([s.x1, s.y, s.x2, s.y]);
+    for (const m of markers) obstacles.segments.push([X(m.at), M.top, X(m.at), M.top + plotH]);
+    for (const series of [points.map((p) => p.value), points.map((p) => p.compare ?? null)]) {
+      let last = -1;
+      series.forEach((v, i) => {
+        if (v === null) { last = -1; return; }
+        obstacles.circles.push([xs[i], Y(v), (i === nowIndex ? NOW_R : r) + 1]);
+        if (last >= 0) obstacles.segments.push([xs[last], Y(series[last] as number), xs[i], Y(v)]);
+        last = i;
+      });
+    }
+  }
+  const plotBox = { left: M.left + 2, right: width - M.right, top: 0, bottom: M.top + plotH - 2 };
+  const lineLabels = lines.map((l, i) => {
+    if (!l.label || bars) return null;
+    // The full label where it fits; the short one where only that fits; none rather than one over the data.
+    for (const text of [l.label, l.shortLabel]) {
+      const box = text ? placeLineLabel(text, lineSpans[i], plotBox, obstacles) : null;
+      if (box) { obstacles.boxes.push(box); return { ...box, text: text as string }; }
+    }
+    return null;
+  });
 
   // Bars: one per bucket, or two side by side when there is a comparison series.
   const paired = bars && points.some((p) => p.compare !== undefined);
@@ -225,7 +335,7 @@ export function Chart({
         ))}
 
         {lines.map((l, i) => (
-          <line key={i} x1={X(l.from)} x2={X(l.to)} y1={Y(l.value)} y2={Y(l.value)} className={`chart-line-${l.kind}`} data-testid={`chart-${l.kind}-line`} />
+          <line key={i} x1={X(l.from)} x2={X(l.to)} y1={Y(l.value)} y2={Y(l.value)} className={`chart-line-${l.kind}`} data-testid={`chart-${l.kind}-line`} data-line={i} />
         ))}
 
         {bars && points.map((p, i) => {
@@ -256,6 +366,13 @@ export function Chart({
           <circle cx={xs[nowIndex]} cy={Y(points[nowIndex].value as number)} r={NOW_R} className="chart-now" data-testid="chart-now" />
         )}
 
+        {lines.map((l, i) => { const at = lineLabels[i]; return at && (
+          <text
+            key={i} x={at.x + at.w} y={at.y + BASELINE} textAnchor="end"
+            className={`chart-axis chart-line-label chart-line-label-${l.kind}`} data-testid={`chart-${l.kind}-label`} data-line={i}
+          >{at.text}</text>
+        ); })}
+
         {onSelect && !dense && points.map((p, i) => (
           <rect
             key={p.key} x={X(i)} y={0} width={unitW} height={height} className="chart-hit" rx={6}
@@ -282,7 +399,7 @@ export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }
       {items.map((it) => {
         const w = SWATCH_W[it.swatch] ?? 16;
         return (
-          <li key={it.label}>
+          <li key={it.label} data-swatch={it.swatch}>
             <svg width={w} height="16" viewBox={`0 0 ${w} 16`} aria-hidden="true" focusable="false">
               {it.swatch === "series" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar" />}
               {it.swatch === "compare" && <rect x="0" y="6.5" width="16" height="3" rx="1.5" className="chart-bar-compare" />}
@@ -291,7 +408,7 @@ export function Legend({ items }: { items: { swatch: Swatch; label: string }[] }
               {it.swatch === "dot-compare" && <circle cx="5" cy="8" r="5" className="matrix-dot-compare" />}
               {it.swatch === "nodata" && <rect x="0" y="2" width="12" height="12" rx="6" className="chart-nodata" />}
               {it.swatch === "goal" && <line x1="0" x2="16" y1="8" y2="8" className="chart-line-goal" />}
-              {it.swatch === "baseline" && <line x1="1" x2="16" y1="8" y2="8" className="chart-line-baseline" />}
+              {it.swatch === "baseline" && <line x1="1.5" x2="16" y1="8" y2="8" className="chart-line-baseline" />}
               {it.swatch === "marker" && <line x1="3" x2="3" y1="2" y2="14" className="chart-marker" />}
               {it.swatch === "now" && <circle cx="5" cy="8" r="5" className="chart-now" />}
               {it.swatch === "bar" && <rect x="0" y="3" width="10" height="10" rx="3" className="chart-bar" />}

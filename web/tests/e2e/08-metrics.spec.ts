@@ -11,7 +11,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import {
-  addDays, clearUserData, distance, expected, fullWeeks, insertGoal, JUDGING, manifest, mondayOf, open, showAs, signIn, today, walkerId, withDb, withM,
+  addDays, clearUserData, distance, expected, fullWeeks, inList, insertGoal, JUDGING, listUnit, manifest, mondayOf, open, showAs, signIn, today, walkerId, withDb, withM,
   type Expected, type ManifestDay,
 } from "../support";
 
@@ -169,6 +169,9 @@ async function expectView(page: Page, route: string, o: {
     const unit = unitFor(Math.max(...now.map((e) => e.distanceMm), ...(anyThenData ? then! : []).map((e) => e.distanceMm)));
     expect(dots.unit).toBe(unit);
     await expect(page.getByTestId("dot-note")).toHaveText(`1 dot = ${dots.step.toLocaleString("en-US")} ${unit}`);
+    // One dot is a round number: 1, 2, 2.5 or 5 times a power of ten.
+    const mantissa = Number((dots.step / Math.pow(10, Math.floor(Math.log10(dots.step) + 1e-9))).toPrecision(6));
+    expect([1, 2, 2.5, 5], `one dot is ${dots.step} ${unit}`).toContain(mantissa);
     const count = (mm: number) => (mm <= 0 ? 0 : Math.max(1, Math.round(inUnit(mm, unit) / dots.step)));
     now.forEach((e, i) => {
       const live = run[i].total !== null && hasData(e);
@@ -177,10 +180,12 @@ async function expectView(page: Page, route: string, o: {
       expect(dots.points[i].dots, `dots, bucket ${i}`).toBe(live ? count(e.distanceMm) : 0);
       expect(dots.points[i].noData, `dots, bucket ${i} marked as no data`).toBe(run[i].noData);
     });
-    // The dot size puts the tallest column at 8 to 12 dots (unless one dot is already the smallest step).
-    const tallest = Math.max(...now.map((e) => count(e.distanceMm)), ...(anyThenData ? then! : []).map((e) => count(e.distanceMm)));
-    expect(tallest).toBeLessThanOrEqual(12);
-    if (dots.step > (unit === "ft" ? 1 : 0.01)) expect(tallest).toBeGreaterThanOrEqual(8);
+    // The dot size puts the tallest column drawn at about 8 to 12 dots: 7 to 13, since one dot is a round
+    // number (unless one dot is already the smallest step). Buckets that have not started draw nothing.
+    const live = (i: number) => run[i].total !== null;
+    const tallest = Math.max(...now.map((e, i) => (live(i) ? count(e.distanceMm) : 0)), ...(anyThenData ? then! : []).map((e, i) => (i < now.length && live(i) ? count(e.distanceMm) : 0)));
+    expect(tallest).toBeLessThanOrEqual(13);
+    if (dots.step > (unit === "ft" ? 1 : 0.01)) expect(tallest).toBeGreaterThanOrEqual(7);
     await expect(matrix.locator("circle.matrix-dot")).toHaveCount(dots.points.reduce((a, p) => a + (p.dots ?? 0), 0));
   }
   await expectSentence(page, "distance", summary, previous);
@@ -340,7 +345,11 @@ test("a missing day is a gap on all three metrics, and a quiet day shows its rea
       for (const i of gaps) await expect(page.getByTestId("bucket-list").locator(`li[data-key="${days[i].date}"]`)).toHaveAttribute("data-state", "no-data");
       await expect(page.getByTestId("bucket-list").locator("li[data-state=no-data] .bucket-value").first()).toHaveText("No data");
       // The quiet day: its own small distance, in the list and in the step of the total.
-      await expect(page.getByTestId("bucket-list").locator(`li[data-key="${quiet.date}"] .bucket-value`)).toHaveText(distance(quiet.distance_mm));
+      // In the list's one unit (picked from the largest day of this month and the month before), not in a unit of its own.
+      const before = manifest().days.filter((d) => d.date >= monthStart(addDays(start, -1)) && d.date < start);
+      const unit = listUnit([...days, ...before].map((d) => d.distance_mm));
+      await expect(page.getByTestId("bucket-list")).toHaveAttribute("data-unit", unit);
+      await expect(page.getByTestId("bucket-list").locator(`li[data-key="${quiet.date}"] .bucket-value`)).toHaveText(inList(quiet.distance_mm, unit));
       near((chart.points[q].value as number) - (q ? (chart.points[q - 1].value as number) : 0), inUnit(quiet.distance_mm, chart.unit), `distance: quiet day ${quiet.date}`);
       want = quiet.distance_mm;
     } else {

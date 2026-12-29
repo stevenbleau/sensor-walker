@@ -306,21 +306,31 @@ export function runningTotals(buckets: Bucket[], today: DateStr, nowMs = Infinit
   });
 }
 
-const DOT_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+/** One dot is a round number: 1, 2, 2.5 or 5 times a power of ten. */
+const DOT_STEPS = [1, 2, 2.5, 5];
 
 /**
- * What one dot of the dot matrix stands for, in the chart's unit: the smallest round step that
- * keeps the tallest column at `maxDots` or fewer (which makes it about 8 to 12 dots tall).
- * Never under `smallest` (1 ft or 0.01 mi: what the app's distance text can show).
+ * What one dot of the dot matrix stands for, in the chart's unit: the round step (1, 2, 2.5 or 5
+ * times a power of ten) that puts the tallest column nearest to `minDots`..`maxDots` dots. Round
+ * steps are up to a factor of two apart, so the tallest column can be a dot or so outside that
+ * band (7 to 13 for 8..12). Never under `smallest` (1 ft or 0.01 mi: what the app's distance text
+ * can show). Of two equally good steps the smaller one wins.
  */
-export function dotStep(largest: number, smallest: number, maxDots: number): number {
+export function dotStep(largest: number, smallest: number, minDots: number, maxDots: number): number {
   if (!(largest > 0)) return smallest;
-  for (let pow = Math.pow(10, Math.floor(Math.log10(largest / maxDots)) - 1); ; pow *= 10) {
+  let best = smallest;
+  let bestMiss = Infinity;
+  const first = Math.floor(Math.log10(largest / maxDots)) - 1;
+  for (let e = first; e <= first + 3; e++) {
     for (const m of DOT_STEPS) {
-      const step = Number((m * pow).toPrecision(6));
-      if (step >= smallest && Math.round(largest / step) <= maxDots) return step;
+      const step = Number((m * Math.pow(10, e)).toPrecision(6));
+      if (step < smallest) continue;
+      const dots = Math.max(1, Math.round(largest / step));
+      const miss = dots > maxDots ? dots - maxDots : dots < minDots ? minDots - dots : 0;
+      if (miss < bestMiss) { best = step; bestMiss = miss; }
     }
   }
+  return best;
 }
 
 /** Dots for a value: rounded to the nearest dot, but any distance at all shows at least one. */

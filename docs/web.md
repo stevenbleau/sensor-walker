@@ -57,8 +57,10 @@ number displayed by default in the same style as the figma app mockups". This ov
 8's "Lead with pounds" for the default view only. Everything else in the plan still holds, including
 its wording rules (no better or worse, neutral colors, gaps are gaps).
 
-The switch at the top of the chart card (Distance, Speed, Weight, in that order) chooses what the
-headline card and the chart show. The other numbers stay beside the headline as tiles.
+The switch (Distance, Speed, Weight, in that order) chooses what the headline card and the chart
+show. It sits above the headline card it changes: directly under the period switch and the date row
+(under the period switch on Latest, under the range fields on Custom), on every view and at every
+width, also while a period is loading or has no data. The other numbers stay beside the headline as tiles.
 
 - **In the URL.** `#/week/2026-12-21` is Distance; `?m=speed` and `?m=weight` name the other two.
   The choices are links, so a reload keeps the choice, the back button undoes it, and it follows you
@@ -92,16 +94,21 @@ Three pieces, all from the Telo screens (`hf-tr-01-trends`, `hf-tr-05-distance-c
 
 1. **Dots by bucket** (the Trends card): one column of dots for each day or month. Teal for this
    period, grey for the previous period's same bucket where it was higher, a dark dot on top of
-   today's column, a faint track behind. A "1 dot = …" note says what a dot stands for. The dot size
-   is picked so the tallest column is 8 to 12 dots (round steps: 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 times
-   a power of ten; `dotMatrixMaxDots`). Any distance at all shows at least one dot.
+   today's column, a faint track behind. A "1 dot = …" note says what a dot stands for. One dot is
+   always a round number in the list's unit: 1, 2, 2.5 or 5 times a power of ten ("0.1 mi",
+   "0.25 mi", "50 ft"), never "0.08 mi". Of those, the one that puts the tallest column nearest to
+   8 to 12 dots is used (`dotMatrixMinDots`, `dotMatrixMaxDots`); round numbers are up to a factor of
+   two apart, so the tallest column is 7 to 13 dots. Any distance at all shows at least one dot.
+   A day (or month) that has not happened yet shows empty dots only: the previous period's grey
+   dots are drawn only on days that have started. The legend and the "1 dot" note stay. The line
+   charts still draw the previous period in full.
 2. **Total so far** (the Distance screen): the running total across the period as a teal line with
    a dark "now" dot, and the previous period's running total as a grey dashed line with open dots.
    The headline's comparison is like with like (the same days); the grey line is drawn for the whole
    previous period, as the grey series always has been, so the point under "now" is the like-with-like one.
 3. **The list** ("Day by day", "Hour by hour" on Day, "Month by month" on Year), newest first: the
    bucket, its distance, the previous period's same bucket in small text, and the difference in the
-   same neutral words. A bucket with no data says "No data"; one where the walker was used but did
+   same neutral words. The whole list is in one unit (see "One unit" below). A bucket with no data says "No data"; one where the walker was used but did
    not roll says "No walking". Tapping a day lists its walks, as tapping a dot column or a chart
    point does (on a phone the walks card is scrolled into view; from 1280 wide it stays beside the list).
 
@@ -109,16 +116,29 @@ Three pieces, all from the Telo screens (`hf-tr-01-trends`, `hf-tr-05-distance-c
 | --- | --- | --- |
 | Latest | minutes of the walk | Bars, one for each minute (unchanged) |
 | Day | 23 to 25 hours | Total so far; the list shows only the hours with data |
-| Week | 7 days | Dots; from a card 520 px wide inside (windows of 768 and up) the total so far beside them |
+| Week | 7 days | Dots; from a card 520 px wide inside the total so far as well: under the dots, or beside them from 640 px inside (see below) |
 | Month | 28 to 31 days | Total so far |
-| Year | 12 months | Dots; from 768 the total so far beside them |
+| Year | 12 months | As Week |
 | Custom range | up to 12 days or months | As Week |
 | Custom range | 13 or more days or months | Total so far |
 
 Why: dots read well up to about 12 columns (`dotMatrixMaxBuckets`); with 31 they become a grey
 field on a phone, so longer periods get the running total alone. On a phone, a week shows the dots
 only, as the Telo Trends card does; putting both charts in one card made the card taller than the
-screen. From 768 wide there is room for both side by side, so both are shown.
+screen. From 768 wide both are shown. They sit side by side (the running total taking three fifths)
+when the card is at least 640 px wide inside, which is the room both headings need to stay on one
+line ("Total so far this week", "and the week before"): at 768, 1024 and 1440. At 1280 the card
+shares the row with the goal and walks cards and is 576 px inside, so there the two charts are
+stacked, each across the card.
+
+**One unit for each list and each chart.** The list's unit is picked from its largest value, this
+period and the previous one together: feet if that is under 1,000 ft, miles otherwise. Every value,
+previous value and difference in the list uses it, and so do the dots, the "1 dot" note, the sentence
+under the chart, and the table's Distance and Before columns. Feet are whole numbers; miles always
+have two decimals ("0.07 mi", "12.40 mi"). The running total is a different and larger number, so
+its chart and the table's "So far" column have one unit of their own, picked the same way from the
+largest total. The walks table follows the same rule within itself, from its longest walk. The
+headline card is not a list: it keeps its own rule (feet under 1,000 ft, then miles).
 
 **Gaps stay gaps.** A bucket with no data from the walker adds nothing to the running total: the
 line stays level across it, there is no dot on it, and it is shaded with a hatch (legend: "No
@@ -137,6 +157,16 @@ speed appear when the card is at least 620 px wide. For Speed and Weight it is w
   the bucket first (never the mean of smaller averages). No walking means no point: a gap.
 - **Weight** is the line from milestone 3, with the goal, baseline and height marks, and the
   sentence under it ("This week: 106.5 lb average. …").
+  - The goal line is the spec's 1 px dashed line in `text`. The baseline is a row of round
+    `neutral-400` dots, 2.5 px (plan section 8: "a separate labeled line"). The legend's swatches
+    are drawn with the same rules as the lines.
+  - Each line is labeled on the chart, at its end, in Body/Small: "Goal 108 lb or under",
+    "Baseline 122.5 lb". The label sits 4 px above its line, or below it, and keeps 3 px clear of
+    every point, every line between points, the other lines, the other labels and the axis. If the
+    end of the line is taken it steps back along the line. If the full goal label fits nowhere, the
+    short one is used ("Goal 108 lb"). If nothing fits (a goal line that runs through a week of
+    points on a phone), or the line is under half as long as its label (a week's goal on a year by
+    month), there is no label: the legend and the Table still name the line. Never over the data.
 - **The previous period** draws alongside in grey, like with like on a period in progress. Day and
   Latest have none.
 - **Latest.** Weight is every second. Speed is a rolling average over 5 seconds centered on each
@@ -180,7 +210,9 @@ Where the app differs from Figma, and why:
 | The view switch has six choices; on a phone its segments are as wide as their labels plus an equal share, not equal | Six equal segments leave "Custom" touching the ends of its pill. The metric switch and Chart / Table are equal-width |
 | A date row (arrows, date field) between the view switch and the cards | Plan section 8: a date picker on every chart. 8 px under the switch, then 16 px to the cards |
 | Four stats, two by two on a phone, each unit beside its number | The app has four numbers with two-word labels; "2 h 39" over "min" reads badly stacked |
-| The dot matrix can be 9 to 12 dots tall | The dot size is picked so the tallest column is 8 to 12 dots (`dotMatrixMaxDots`); it is never under 8 |
+| The dot matrix can be up to 13 dots tall | One dot is a round number, so the tallest column is 7 to 13 dots; the drawing is never under 8 rows |
+| The baseline line (round `neutral-400` dots) and the labels on the goal and baseline lines | Figma has a goal line only; the plan wants the baseline as a separate labeled line |
+| The metric switch is a second segmented control under the date row | Steven, 2026-12-28: above the headline card it changes |
 | The bottom nav is centred, with three items | The app has no Session button beside it |
 | The walker's name and the "Simulated data" chip sit at the right of the header | The plan needs both; the header stays 48 high |
 | Latest: "Same day" is a heading for screen readers only | That card became the Figma list row (title, small line, chevron), which has no overline |
@@ -203,8 +235,13 @@ nav's icon links carry their names (`aria-label`) and a `title`. Focus rings are
 | under 600 | Phone: one column, floating icon nav, stats two by two |
 | 600 to 767 | The same column, wider (up to 880) |
 | 768 to 1023 | Stats in one row of four; goal and walks cards side by side; Goals and Walker in two columns |
-| 1024 to 1279 | The sidebar replaces the tab bar; the content keeps the 768 arrangement |
-| 1280 and up | The chart and the list with the goal and walks cards beside them (they stay in view while the list scrolls); stats beside the headline card |
+| 1024 to 1279 | The sidebar replaces the tab bar. The headline and the four stats are one card across the page: the headline on the left half, the stats two by two on the right half, a rule between them |
+| 1280 and up | That card with the four stats in one row. Under it the chart and the list, with the goal and walks cards beside them (they stay in view while the list scrolls) |
+
+Why one card: as two cards, the headline card was stretched to the height of the stats card and was
+mostly empty. As halves of one card neither is stretched around a few lines of text. In the page
+they are still two elements (on a phone the stats come after the chart); from 1024 they are drawn
+touching, with the inner corners square.
 
 Charts are drawn to the width of their card and redraw when it changes. Before this, the side-by-side
 arrangement started at 1024, which left the chart narrower than on a phone.
@@ -213,8 +250,10 @@ arrangement started at 1024, which left the chart narrower than on a phone.
 
 All are in `web/src/config.ts`.
 
-- Distance leads every view (`defaultMetric`). Dots up to 12 buckets, at most 12 dots tall.
-- Pounds are shown with one decimal; speed in mph with one decimal; distance in feet under 1,000 ft, then miles.
+- Distance leads every view (`defaultMetric`). Dots up to 12 buckets, about 8 to 12 dots tall, one dot a round number.
+- Pounds are shown with one decimal; speed in mph with one decimal; distance in feet under 1,000 ft, then miles;
+  one unit down a list, with two decimals for miles.
+- The Goals page counts past goals as "5 goals" (it said "5 kept", which read as "5 met").
 - The Latest speed chart averages over 5 seconds (see above).
 - Weeks run Monday to Sunday.
 - The "recent average" beside the goal input is the last 14 days.
