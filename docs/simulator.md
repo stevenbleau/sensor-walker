@@ -17,11 +17,22 @@ Local only. The simulator refuses to run against anything but the local stack (`
 The stack must be running (`npm run db:start`). `npm run sim:year -- --seed 123` uses another seed.
 Running `sim:year` again replaces the previous simulated year.
 
+### The local login stays the same
+
+The login is `simulated-user@example.test` with a password that is generated once and written to
+`simulator/.local/login.json`. While that file holds an email and a password, `sim:year` recreates
+the local user with those same values, after a database reset too, so one sign-in works in every
+session (Steven, 2026-12-28). A new password is generated only when the file is missing or holds no
+password: after `npm run sim:delete`, after `npm run check:m2` (which ends by deleting everything
+simulated), or after deleting the file by hand. The password is never hard-coded, never printed,
+never committed, and the user exists on the local stack only. Read it from the file.
+Test: `simulator/tests/05_stable_login.test.mjs`.
+
 Files written to `simulator/.local/` (git-ignored, removed by `sim:delete`):
 
 | File | Contents |
 | --- | --- |
-| `login.json` | The local login for the web app: API URL, public anon key, email, **generated password**, walker ID |
+| `login.json` | The local login for the web app: API URL, public anon key, email, **generated password** (kept across loads and resets while this file exists), walker ID |
 | `manifest.json` | What the generator made, day by day (below) |
 | `device-ledger.json` | What the fake device recorded and every upload it tried |
 

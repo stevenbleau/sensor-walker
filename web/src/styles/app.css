@@ -1,0 +1,509 @@
+/* Sensor walker web app.
+   Look: Steven's Figma file "Telotherapy-App", page "Hi-fi – App", as written down in
+   docs/design-spec.md. Every color, space, radius, shadow and type style below is one of that file's
+   own values, named as it is there. Rules use the tokens: outside :root there is no literal font
+   size, line height, weight, letter spacing, radius, gap, padding or margin
+   (web/tests/unit/tokens.test.ts checks this).
+   One hue (teal, graphics only), charcoal text, greys, flat white cards. More or less weight is
+   never colored: there is no red or green here. */
+
+:root {
+  /* Color */
+  --color-bg: #F5F5F5;
+  --color-surface: #FFFFFF;
+  --color-text: #2B2B2B;
+  --color-text-muted: #5F5F5F;
+  --color-neutral-100: #E9E9E9;
+  --color-neutral-200: #E1E1E1;
+  --color-neutral-400: #969696;
+  --color-divider: #2B2B2B1A;
+  --color-ring-track: #2B2B2B1F;
+  --color-accent: #009AA6;
+  --color-accent-strong: #008C99;
+  --color-accent-mist: #C5DDE1;
+  --color-accent-tint: #D9F9FB;
+  --color-on-dark: #FFFFFF;
+  --color-on-dark-muted: #FFFFFFB8;
+  --color-on-dark-faint: #FFFFFF38;
+
+  /* Space */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-3-5: 14px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-14: 56px;
+
+  /* Radius */
+  --radius-6: 6px;
+  --radius-24: 24px;
+  --radius-28: 28px;
+  --radius-32: 32px;
+  --radius-full: 999px;
+
+  /* Shadow: Elevation/Nav */
+  --shadow-nav: 0 0 0 1px #2B2B2B0D, 0 2px 6px 0 #2B2B2B0D, 0 10px 24px -6px #2B2B2B29;
+
+  /* Type styles (all Plus Jakarta Sans): weight size / line, and the tracking beside each. */
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --type-title-page: 500 34px/40px var(--font);     --track-title-page: -0.68px;
+  --type-title-card: 500 22px/28px var(--font);     --track-title-card: -0.22px;
+  --type-metric-lg: 700 48px/48px var(--font);      --track-metric-lg: -1.44px;
+  --type-metric-md: 500 32px/40px var(--font);      --track-metric-md: -0.64px;
+  --type-stat-value: 500 20px/32px var(--font);     --track-stat-value: -0.4px;
+  --type-label-lg: 500 17px/24px var(--font);
+  --type-body-lg: 400 17px/24px var(--font);
+  --type-label-base: 500 15px/24px var(--font);
+  --type-body-base: 400 15px/24px var(--font);
+  --type-label-compact: 500 15px/16px var(--font);
+  --type-body-compact: 400 15px/16px var(--font);
+  --type-label-small: 500 13px/16px var(--font);
+  --type-body-small: 400 13px/16px var(--font);
+  --type-overline: 400 13px/16px var(--font);       --track-overline: 0.78px;
+  --weight-label: 500;
+
+  /* Component sizes from the spec */
+  --size-control: 44px;      /* segmented control; the smallest tap target */
+  --size-round: 48px;        /* round buttons, nav items, the large button */
+  --size-nav: 64px;
+  --size-icon: 24px;
+  --size-chevron: 16px;
+  --size-rule: 1px;
+  --size-sidebar: 264px;
+  --list-label: 64px;
+  --list-diff: 96px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font: var(--type-body-base); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, dl, dd, fieldset, legend { margin: 0; padding: 0; font: inherit; letter-spacing: inherit; }
+fieldset { border: 0; min-width: 0; }
+ul { list-style: none; }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+a { color: inherit; }
+strong { font-weight: var(--weight-label); }
+:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
+/* A date field hands keyboard focus to its inner day, month and year parts: ring the whole field. */
+input[type=date]:focus, input[type=date]:focus-within { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.muted { color: var(--color-text-muted); }
+.icon { width: var(--size-icon); height: var(--size-icon); flex-shrink: 0; }
+
+/* ---------------------------------------------------------------- page (phone, 390 wide)
+   Padding 56 top, 16 sides, 24 bottom (plus the room the floating nav takes). Header 48 high, the
+   title 8 in from the content edge. 16 to the segmented control, 16 to the cards, 8 between cards. */
+
+.shell { min-height: 100vh; }
+.sidebar { display: none; }
+.main {
+  padding: var(--space-14) var(--space-4) calc(var(--space-6) + var(--size-nav) + var(--space-4));
+  max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4);
+}
+.stack { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+/* The controls above the cards: the view switch, then the date row 8 below it, then 16 to the cards. */
+.stack > .pills, .datenav, .rangefields { margin-bottom: var(--space-2); }
+.stack > .pills:has(+ .datenav), .stack > .pills:has(+ .rangefields) { margin-bottom: 0; }
+
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--size-round); padding: 0 var(--space-2); }
+.page-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); min-width: 0; }
+.page-kicker { font: var(--type-overline); letter-spacing: var(--track-overline); text-transform: uppercase; color: var(--color-text-muted); text-align: right; }
+.page-title { font: var(--type-title-page); letter-spacing: var(--track-title-page); }
+.brand { font: var(--type-title-card); letter-spacing: var(--track-title-card); }
+.disclaimer { padding: 0 var(--space-2); font: var(--type-body-small); color: var(--color-text-muted); }
+
+/* Bottom nav: height 64, radius 32, 8 at the sides, 48 px round items with a 24 px icon. Icons
+   only, as in Figma; each link carries its name for assistive technology and as a tooltip. */
+.tabbar {
+  position: fixed; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 10;
+  display: flex; align-items: center; gap: var(--space-0-5); height: var(--size-nav); padding: 0 var(--space-2);
+  background: var(--color-surface); border-radius: var(--radius-32); box-shadow: var(--shadow-nav);
+}
+.tabbar a { display: flex; align-items: center; justify-content: center; width: var(--size-round); height: var(--size-round); border-radius: var(--radius-full); }
+.tabbar a[aria-current="page"] { background: var(--color-text); color: var(--color-on-dark); }
+
+.walker-picker select {
+  appearance: none; height: var(--size-control); max-width: 190px; padding: 0 var(--space-6) 0 var(--space-4);
+  border: var(--size-rule) solid var(--color-text); border-radius: var(--radius-full);
+  background: var(--color-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%232B2B2B' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  font: var(--type-label-base); text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- card
+   Fill surface, radius 28, padding 20, no border, no shadow; 12 between its parts.
+   Card head: Overline on the left, optional Body/Small meta on the right, both muted. */
+
+.card { background: var(--color-surface); border-radius: var(--radius-28); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.kicker-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.kicker { font: var(--type-overline); letter-spacing: var(--track-overline); text-transform: uppercase; color: var(--color-text-muted); display: flex; align-items: center; gap: var(--space-2); }
+.kicker-aside { font: var(--type-body-small); color: var(--color-text-muted); text-align: right; flex-shrink: 0; }
+.card-title { font: var(--type-title-card); letter-spacing: var(--track-title-card); }
+.footnote { font: var(--type-body-small); color: var(--color-text-muted); }
+.link { background: none; border: 0; padding: 0; color: var(--color-text); font: var(--type-label-base); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* A link in a card head: Label/Small, and tall enough to tap. */
+.kicker-aside .link { display: inline-block; font: var(--type-label-small); padding: var(--space-3-5) 0; margin: calc(var(--space-3-5) * -1) 0; }
+
+/* A number with its unit after it, baselines together. */
+.metric { display: flex; align-items: baseline; gap: var(--space-1); flex-wrap: wrap; }
+.metric-unit { font: var(--type-body-lg); color: var(--color-text); }
+.metric-tag { font: var(--type-body-small); color: var(--color-text-muted); }
+/* Metric/LG: the one headline number on a screen, its unit in Body/LG 8 px after it. */
+.metric-xl { gap: var(--space-2); }
+.metric-xl .metric-value { font: var(--type-metric-lg); letter-spacing: var(--track-metric-lg); font-variant-numeric: tabular-nums; }
+/* Metric/MD: a card's number when it is not the headline, its unit 4 px after it. */
+.metric-lg .metric-value, .metric-md .metric-value { font: var(--type-metric-md); letter-spacing: var(--track-metric-md); font-variant-numeric: tabular-nums; }
+/* Stat/Value: numbers in a row of stats. */
+.metric-sm .metric-value { font: var(--type-stat-value); letter-spacing: var(--track-stat-value); font-variant-numeric: tabular-nums; }
+.metric-sm .metric-unit { font: var(--type-body-small); color: var(--color-text-muted); }
+
+/* Chip: accent-tint, radius full, padding 6 by 12, Label/Small. */
+.chip { display: inline-flex; align-items: center; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-full); background: var(--color-accent-tint); color: var(--color-text); font: var(--type-label-small); letter-spacing: normal; text-transform: none; white-space: nowrap; }
+.chip-neutral { background: var(--color-neutral-100); }
+
+/* List row card: radius 24, padding 0 by 12; content 12 top and bottom; Label/LG over Body/Small; a 16 px chevron. */
+.row-card { border-radius: var(--radius-24); padding: 0 var(--space-3); gap: 0; }
+.row-link { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; text-decoration: none; border-radius: var(--radius-6); }
+.row-text { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
+.row-title { font: var(--type-label-lg); }
+.row-sub { font: var(--type-body-small); color: var(--color-text-muted); }
+.row-link .icon { width: var(--size-chevron); height: var(--size-chevron); }
+
+/* ---------------------------------------------------------------- controls */
+
+/* Segmented control: height 44, padding 2, radius full, neutral-100; equal segments; Label/Base in
+   text-muted; the active segment a full-height pill in text with an on-dark label. Each segment is
+   44 high to tap: its 2 px above and below are a transparent border, so the pill drawn is 40. */
+.pills { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--size-control); padding: 0 var(--space-0-5); background: var(--color-neutral-100); border-radius: var(--radius-full); }
+.pill {
+  min-width: 0; height: var(--size-control); padding: 0 var(--space-0-5); display: inline-flex; align-items: center; justify-content: center;
+  border: solid transparent; border-width: var(--space-0-5) 0; background: transparent; background-clip: padding-box; border-radius: var(--radius-full);
+  cursor: pointer; text-decoration: none; font: var(--type-label-base); color: var(--color-text-muted); white-space: nowrap;
+}
+.pill[aria-current="page"], .pill[aria-pressed="true"] { background-color: var(--color-text); color: var(--color-on-dark); }
+/* Six choices (the view switch) do not fit a phone as equal segments: "Custom" would touch its
+   pill's ends. There each segment takes its label's width and an equal share of what is left. */
+.pills:has(> .pill:nth-child(6)) { display: flex; }
+.pills:has(> .pill:nth-child(6)) > .pill { flex: 1 1 auto; }
+/* In a card head (Chart / Table): as wide as its labels need. */
+.pills-sm { display: inline-grid; }
+.pills-sm .pill { padding: 0 var(--space-4); }
+
+/* Buttons: the large dark button's pattern (radius full, Label/LG) at 48 high; outline is 1 px in text. */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: var(--size-round); padding: 0 var(--space-6); border-radius: var(--radius-full);
+  border: var(--size-rule) solid transparent; font: var(--type-label-lg); cursor: pointer; text-decoration: none; text-align: center;
+}
+.button-ink { background: var(--color-text); color: var(--color-on-dark); }
+.button-outline { background: transparent; border-color: var(--color-text); }
+.button-quiet { background: var(--color-surface); padding: 0 var(--space-4); font: var(--type-label-base); white-space: nowrap; }
+.button-small { min-height: var(--size-control); padding: 0 var(--space-4); font: var(--type-label-base); }
+.button:disabled { background: var(--color-neutral-200); color: var(--color-text-muted); border-color: transparent; cursor: default; }
+.icon-button {
+  flex: 0 0 var(--size-round); width: var(--size-round); height: var(--size-round); display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--radius-full); background: var(--color-surface); cursor: pointer;
+}
+.icon-button:disabled { color: var(--color-neutral-400); background: transparent; cursor: default; }
+
+input[type="date"], input[type="number"], input[type="text"], input[type="email"], input[type="password"] {
+  height: var(--size-round); width: 100%; min-width: 0; padding: 0 var(--space-4); border: var(--size-rule) solid var(--color-text-muted); border-radius: var(--radius-full);
+  background: var(--color-surface); font: var(--type-body-lg);
+}
+input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--color-text); flex-shrink: 0; }
+
+.datenav { display: flex; align-items: center; gap: var(--space-2); }
+.datefield { flex: 1 1 auto; min-width: 0; }
+.datefield input { border: 0; text-align: center; font: var(--type-label-base); padding: 0 var(--space-2); }
+.rangefields { display: flex; flex-direction: column; gap: var(--space-2); }
+.rangepair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); align-items: end; background: var(--color-surface); border-radius: var(--radius-28); padding: var(--space-5); }
+.rangepair legend { float: left; width: 100%; grid-column: 1 / -1; font: var(--type-overline); letter-spacing: var(--track-overline); text-transform: uppercase; color: var(--color-text-muted); margin-bottom: var(--space-1); }
+.rangepair label { display: flex; flex-direction: column; gap: var(--space-1); font: var(--type-label-small); min-width: 0; }
+.rangepair input { padding: 0 var(--space-3); }
+.rangepair .button { grid-column: 1 / -1; justify-self: start; background: var(--color-neutral-100); }
+.rangefields > .button { align-self: flex-start; }
+
+.form { display: flex; flex-direction: column; gap: var(--space-4); }
+.field { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.field-label { font: var(--type-label-small); color: var(--color-text); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.field-row input { padding: 0 var(--space-3); }
+.choices { display: flex; flex-direction: column; gap: var(--space-1); }
+.choice { display: flex; align-items: center; gap: var(--space-3); min-height: var(--size-control); cursor: pointer; }
+.form-error { padding: var(--space-3) var(--space-4); border-radius: var(--radius-6); background: var(--color-neutral-100); border-left: 3px solid var(--color-text); font: var(--type-label-base); }
+.form-ok { padding: var(--space-3) var(--space-4); border-radius: var(--radius-6); background: var(--color-accent-tint); }
+.recent { display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-6); background: var(--color-bg); }
+
+/* ---------------------------------------------------------------- a period: headline, chart, stats, list */
+
+.period { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+
+/* Headline card: no gap between its parts. The value block sits 8 below the head, with 4 between
+   its lines: the number (Metric/LG) and unit, a Body/Base sentence in text, Body/Small lines in muted. */
+.hero { gap: 0; }
+.hero > * + * { margin-top: var(--space-1); }
+.hero > .kicker-row + * { margin-top: var(--space-2); }
+.hero-line { font: var(--type-body-base); }
+.hero-diff, .hero-note { font: var(--type-body-small); color: var(--color-text-muted); }
+.hero > .few { margin-top: var(--space-2); }
+.sidebyside { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.sidebyside > div { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.sidebyside > div + div { border-left: var(--size-rule) solid var(--color-divider); padding-left: var(--space-4); }
+.side-label { font: var(--type-body-small); color: var(--color-text-muted); }
+.side-empty { font: var(--type-label-lg); padding: var(--space-2) 0; }
+.few .chip { white-space: normal; }
+
+/* Stats row: Body/Small label, the number in Stat/Value, a Body/Small line; centred; thin divider
+   rules between them; one Body/Small line below. Two by two on a phone, where four labels do not fit across. */
+.stats { background: var(--color-surface); border-radius: var(--radius-28); padding: var(--space-2) var(--space-5); display: grid; grid-template-columns: 1fr 1fr; }
+.stat { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--space-3) var(--space-2); min-width: 0; }
+.stat .metric { justify-content: center; }
+.stat:nth-child(even) { border-left: var(--size-rule) solid var(--color-divider); }
+.stat:nth-child(n + 3) { border-top: var(--size-rule) solid var(--color-divider); }
+.stat-label, .stat-note { font: var(--type-body-small); color: var(--color-text-muted); }
+.stats-note { grid-column: 1 / -1; padding: 0 0 var(--space-3); font: var(--type-body-small); color: var(--color-text-muted); }
+.side { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.side:empty { display: none; }
+
+/* ---------------------------------------------------------------- charts
+   Line chart: a 36 px scale column in Body/Small, the plot 160 high and 8 px from it; this period an
+   accent line with 7 px points and a 10 px text dot for now; the previous period a neutral-400
+   dashed line with open points; the goal a 1 px dashed line in text. Sizes are set in Chart.tsx. */
+
+.chart { width: 100%; min-width: 0; }
+.chart svg { display: block; overflow: visible; }
+.chart-grid { stroke: var(--color-divider); stroke-width: 1; }
+.chart-axis { font: var(--type-body-small); fill: var(--color-text-muted); }
+.chart-axis-strong { font: var(--type-label-small); fill: var(--color-text); }
+.chart-series { stroke: var(--color-accent); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.chart-compare { stroke: var(--color-neutral-400); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.chart-dot { fill: var(--color-accent); }
+.chart-dot-hollow { fill: var(--color-surface); stroke: var(--color-accent); stroke-width: 1.75; }
+.chart-compare-dot { fill: var(--color-neutral-400); }
+.chart-now { fill: var(--color-text); }
+.chart-line-goal { stroke: var(--color-text); stroke-width: 1; stroke-dasharray: 4 3; }
+.chart-line-baseline { stroke: var(--color-text-muted); stroke-width: 1.5; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.chart-marker { stroke: var(--color-neutral-400); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart-bar { fill: var(--color-accent); }
+.chart-bar-now { fill: var(--color-text); }
+.chart-bar-compare { fill: var(--color-neutral-400); }
+.chart-compare-dashed { stroke-dasharray: 4 3; stroke-linecap: butt; }
+.chart-compare-dot-open { fill: var(--color-surface); stroke: var(--color-neutral-400); stroke-width: 1.5; }
+.chart-nodata { fill: url(#sw-hatch); }
+.hatch-ground { fill: var(--color-divider); opacity: 0.3; }
+.hatch-line { stroke: var(--color-ring-track); stroke-width: 2; }
+/* Dot matrix: this period accent, the previous period (where higher) neutral-400, empty neutral-100, today's top dot text. */
+.matrix-track { fill: var(--color-neutral-100); }
+.matrix-dot { fill: var(--color-accent); }
+.matrix-dot-compare { fill: var(--color-neutral-400); }
+.matrix-dot-now { fill: var(--color-text); }
+.matrix-label-now { font: var(--type-label-small); fill: var(--color-text); }
+.chart-selected { fill: var(--color-divider); opacity: 0.6; }
+.chart-hit { fill: transparent; cursor: pointer; }
+.chart-hit:focus-visible { outline: 2px solid var(--color-text); outline-offset: -2px; }
+.swatch-dash { fill: var(--color-neutral-400); }
+.metric-line { font: var(--type-body-base); }
+.readout { font: var(--type-body-base); min-height: 24px; color: var(--color-text-muted); }
+.readout strong { color: var(--color-text); }
+/* Legend: the swatch, 8 px, a Body/Small label in muted; 16 px between entries. */
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.legend li { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--type-body-small); color: var(--color-text-muted); }
+.legend svg { flex-shrink: 0; }
+
+/* Distance: the dot matrix and the running total. On a narrow card with both, only the dots show.
+   Each has a card head of its own (Overline left, Body/Small meta right) and 12 between its parts. */
+.visuals { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.visual { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.visual-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); font: var(--type-body-small); color: var(--color-text-muted); }
+.visual-head > span:first-child { font: var(--type-overline); letter-spacing: var(--track-overline); text-transform: uppercase; }
+.visuals-two .visual-total { display: none; }
+
+/* Day-by-day rows: padding 12 top and bottom, 12 px gaps, a divider rule under every row but the
+   last. Left the day, 64 wide; middle the value over the previous period's; right the difference,
+   96 wide, right aligned, Body/Small in text. One style for more and less: nothing is colored or
+   weighted by direction. */
+.list-card { gap: 0; }
+.list-card > .footnote { margin-top: var(--space-3); }
+.bucket-rows { display: flex; flex-direction: column; }
+.bucket-row { position: relative; display: grid; grid-template-columns: var(--list-label) minmax(0, 1fr) var(--list-diff); align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: var(--size-rule) solid var(--color-divider); }
+.bucket-row:first-child { border-top: 0; }
+.bucket-rows > .bucket-row:last-child { padding-bottom: 0; }
+.bucket-row.is-selected::before { content: ""; position: absolute; left: calc(var(--space-3) * -1); top: var(--space-3); bottom: var(--space-3); width: 3px; border-radius: var(--radius-full); background: var(--color-text); }
+.bucket-rows > .bucket-row.is-selected:last-child::before { bottom: 0; }
+.bucket-name { font: var(--type-label-base); min-width: 0; }
+.bucket-name .row-button { display: flex; flex-direction: column; gap: var(--space-0-5); text-decoration: none; padding: var(--space-0-5) 0; }
+.bucket-name-sub { font: var(--type-body-small); color: var(--color-text-muted); }
+.bucket-main { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
+.bucket-value { font: var(--type-body-base); font-variant-numeric: tabular-nums; }
+.bucket-none { color: var(--color-text-muted); }
+.bucket-before { font: var(--type-body-small); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.bucket-diff { font: var(--type-body-small); color: var(--color-text); font-variant-numeric: tabular-nums; text-align: right; }
+/* A bucket with nothing to compare: a 12 by 3 px rounded neutral-200 bar. */
+.bucket-dash { display: inline-block; width: 12px; height: 3px; border-radius: var(--radius-full); background: var(--color-neutral-200); vertical-align: middle; }
+
+/* ---------------------------------------------------------------- tables (the charts' text alternative) */
+
+.table-wrap { min-width: 0; overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: var(--space-3) var(--space-0-5); text-align: left; border-top: var(--size-rule) solid var(--color-divider); font: var(--type-body-base); font-variant-numeric: tabular-nums; vertical-align: baseline; }
+.table thead th { border-top: 0; padding-top: 0; padding-bottom: var(--space-2); font: var(--type-overline); letter-spacing: var(--track-overline); text-transform: uppercase; color: var(--color-text-muted); }
+.table tbody th { white-space: nowrap; }
+.table .num { text-align: right; white-space: nowrap; }
+.table .wide-only, .table .wider-only { display: none; }
+.table tr.is-now > * { background: var(--color-accent-tint); border-top-color: transparent; }
+.table tr.is-now > th { font: var(--type-label-base); }
+.table tr.is-now + tr > * { border-top-color: transparent; }
+.table tr.is-now > :first-child { border-radius: var(--radius-6) 0 0 var(--radius-6); }
+.table tr.is-now > :last-child { border-radius: 0 var(--radius-6) var(--radius-6) 0; }
+.table tr.is-selected > :first-child { box-shadow: inset 3px 0 0 var(--color-text); }
+.row-button { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: var(--color-neutral-400); text-underline-offset: 4px; }
+.reference { display: flex; flex-direction: column; }
+.reference:empty { display: none; }
+.reference > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) var(--space-1); border-top: var(--size-rule) solid var(--color-divider); }
+.reference dt { color: var(--color-text-muted); }
+.reference dd { font: var(--type-label-base); text-align: right; }
+
+/* The second chart, and the table's extra columns (the two metrics not chosen, and the peak),
+   appear when the card itself is wide enough for them, whatever the window size. */
+.chart-card { container-type: inline-size; }
+@container (min-width: 520px) {
+  .visuals-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .visuals-two .visual-total { display: flex; }
+}
+@container (min-width: 700px) {
+  .table .wider-only { display: table-cell; }
+}
+@container (min-width: 620px) {
+  .table .wide-only { display: table-cell; }
+  .table th, .table td { padding-left: var(--space-2); padding-right: var(--space-2); }
+  .table th:first-child, .table td:first-child { padding-left: var(--space-3); }
+  .table th:last-child, .table td:last-child { padding-right: var(--space-3); }
+}
+
+/* ---------------------------------------------------------------- goals, walker */
+
+.goals-layout, .walker-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.goal-list { display: flex; flex-direction: column; }
+.goal-item, .baseline-row { display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-4) 0; border-top: var(--size-rule) solid var(--color-divider); }
+.goal-list > .goal-item:first-child { border-top: 0; padding-top: 0; }
+.goal-list > .goal-item:last-child { padding-bottom: 0; }
+.goal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.goal-title { font: var(--type-label-lg); }
+.goal-dates { font: var(--type-body-small); color: var(--color-text-muted); }
+.goal-text { padding-top: var(--space-1-5); }
+.baseline-row { gap: var(--space-2); }
+.kicker-row + .baseline-row { border-top: 0; padding-top: 0; }
+.baseline-avg { font: var(--type-label-lg); white-space: nowrap; }
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.facts { display: flex; flex-direction: column; }
+.facts > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-top: var(--size-rule) solid var(--color-divider); }
+.facts dt { color: var(--color-text-muted); }
+.facts dd { font: var(--type-label-base); text-align: right; }
+.account-email { font: var(--type-label-base); overflow-wrap: anywhere; }
+.card > .button { align-self: flex-start; }
+.zero-status { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-6); background: var(--color-bg); }
+.upload { font: var(--type-title-card); letter-spacing: var(--track-title-card); }
+
+.dialog { border: 0; border-radius: var(--radius-28); padding: var(--space-5); width: min(440px, calc(100vw - 32px)); color: var(--color-text); }
+.dialog[open] { display: flex; flex-direction: column; gap: var(--space-4); }
+.dialog::backdrop { background: #2B2B2B80; }
+.steps { display: flex; flex-direction: column; gap: var(--space-2); }
+.steps li { padding-left: var(--space-4); position: relative; }
+.steps li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--color-accent); }
+.dialog-actions { display: flex; flex-wrap: wrap-reverse; gap: var(--space-2); justify-content: flex-end; }
+
+/* ---------------------------------------------------------------- notices and states */
+
+/* "No check-in": the Telo "Walker not connected" card. A neutral chip with a ring, the time on the
+   right, and the explanation in Body/Small muted. */
+.notice p { font: var(--type-body-small); color: var(--color-text-muted); }
+.notice .kicker { padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-full); background: var(--color-neutral-100); color: var(--color-text); font: var(--type-label-small); letter-spacing: normal; text-transform: none; }
+.notice .kicker-row { flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.notice-dot { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1.5px solid var(--color-text-muted); flex-shrink: 0; }
+.banner { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-5); border-radius: var(--radius-28); background: var(--color-text); color: var(--color-on-dark); }
+
+.state { align-items: flex-start; }
+.state-mark { width: var(--size-round); height: var(--size-round); border-radius: var(--radius-full); background: var(--color-bg); display: inline-flex; align-items: center; justify-content: center; color: var(--color-text-muted); }
+.state-title { font: var(--type-title-card); letter-spacing: var(--track-title-card); }
+.state-text { color: var(--color-text-muted); max-width: 46ch; }
+.state-detail { font: var(--type-body-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+.skeleton { min-height: 128px; }
+.skeleton-tall { min-height: 260px; }
+.skeleton-line { display: block; height: 16px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-neutral-100) 25%, var(--color-bg) 50%, var(--color-neutral-100) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.skeleton-line:first-child { height: 12px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-line { animation: none; } }
+
+.centered { min-height: 100vh; display: flex; justify-content: center; padding: var(--space-14) var(--space-4) var(--space-6); }
+.centered-inner { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: var(--space-2); }
+.centered-inner > .button { align-self: flex-start; }
+.centered .page-title { padding: 0 var(--space-2) var(--space-2); }
+.centered .brand { padding: 0 var(--space-2); color: var(--color-text-muted); font: var(--type-body-base); letter-spacing: normal; }
+.centered-note { font: var(--type-body-small); color: var(--color-text-muted); padding: 0 var(--space-2); }
+
+/* ---------------------------------------------------------------- growing with the window (not in Figma)
+   Under 600: the phone layout. From 600: a wider column. From 768: stats in one row, side cards
+   and the Goals and Walker pages in two columns; cards 12 apart. From 1024: the sidebar replaces
+   the bottom nav. From 1280: the chart and the side cards sit side by side.
+   The same tokens, type styles and card rules at every size. */
+
+@media (min-width: 600px) {
+  .main { max-width: 880px; padding-left: var(--space-6); padding-right: var(--space-6); }
+}
+
+@media (min-width: 768px) {
+  .stack, .period, .side, .goals-layout, .walker-layout { gap: var(--space-3); }
+  .stack > .pills, .datenav, .rangefields { margin-bottom: var(--space-1); }
+  .pills:not(.pills-sm), .pills:has(> .pill:nth-child(6)) { display: inline-grid; align-self: flex-start; }
+  .pills:not(.pills-sm) .pill { padding: 0 var(--space-5); }
+  .datenav { align-self: flex-start; }
+  .datefield input { width: 200px; }
+  .rangefields { flex-direction: row; flex-wrap: wrap; align-items: stretch; }
+  .rangepair { grid-template-columns: 168px 168px; }
+  .rangefields > .button { align-self: center; }
+
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stats .stat { border-top: 0; border-left: var(--size-rule) solid var(--color-divider); }
+  .stats .stat:first-child { border-left: 0; }
+  .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+  .goals-layout, .walker-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+@media (min-width: 1024px) {
+  .shell { display: grid; grid-template-columns: var(--size-sidebar) minmax(0, 1fr); background: linear-gradient(to right, var(--color-surface) var(--size-sidebar), transparent var(--size-sidebar)); }
+  .tabbar { display: none; }
+  .sidebar { display: flex; flex-direction: column; gap: var(--space-1); position: sticky; top: 0; height: 100vh; padding: var(--space-14) var(--space-4) var(--space-6); }
+  .sidebar .brand { display: flex; align-items: center; min-height: var(--size-round); padding: 0 var(--space-4); }
+  .sidebar-walker { padding: 0 var(--space-4) var(--space-6); font: var(--type-body-small); color: var(--color-text-muted); }
+  .sidenav { display: flex; flex-direction: column; gap: var(--space-1); }
+  .sidenav a { height: var(--size-round); padding: 0 var(--space-4); display: flex; align-items: center; border-radius: var(--radius-full); text-decoration: none; font: var(--type-label-base); }
+  .sidenav a[aria-current="page"] { background: var(--color-text); color: var(--color-on-dark); }
+  .sidebar-foot { margin-top: auto; padding: 0 var(--space-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2-5); }
+  .sidebar-email { font: var(--type-body-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+  .main { max-width: 1176px; margin: 0; padding-bottom: var(--space-6); }
+  .page-head-side { flex-direction: row; align-items: center; gap: var(--space-2); }
+  .page-kicker { display: none; }
+  .notice { flex-direction: column; }
+}
+
+@media (min-width: 1280px) {
+  .rangepair { grid-template-columns: 168px 168px auto; }
+  .rangepair .button { grid-column: auto; }
+
+  .period { grid-template-columns: repeat(4, minmax(0, 1fr)) 340px; align-items: start; }
+  .hero { grid-column: 1 / 5; grid-row: 1; min-height: 100%; }
+  .stats { grid-column: 5; grid-row: 1; grid-template-columns: 1fr 1fr; height: 100%; align-content: center; }
+  .stats .stat { border-left: 0; }
+  .stats .stat:nth-child(even) { border-left: var(--size-rule) solid var(--color-divider); }
+  .stats .stat:nth-child(n + 3) { border-top: var(--size-rule) solid var(--color-divider); }
+  .chart-card { grid-column: 1 / 5; grid-row: 2; }
+  .list-card { grid-column: 1 / 5; grid-row: 3; }
+  /* The side cards stay in view while a long list scrolls, so a tapped day's walks are always beside it. */
+  .side { grid-column: 5; grid-row: 2 / span 2; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: var(--space-4); }
+  .goals-layout { grid-template-columns: minmax(0, 1fr) 400px; }
+}

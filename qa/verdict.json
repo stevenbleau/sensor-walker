@@ -1,13 +1,23 @@
-{ "phase": "2-m2", "result": "PASS", "must_fail": [],
+{ "phase": "2-m3", "result": "PASS", "must_fail": [],
   "should_notes": [
-    "Manifest is written and read in the same test run (02_history before hook); it is computed by simulator/lib/definitions.mjs, independent of the database, so this is acceptable.",
-    "The last test file deletes the simulated year; run npm run sim:year before milestone 3.",
-    "Hardware tests not applicable to this milestone."],
+    "Wide Week view: the headline card stretches to the height of the stat card beside it and has a large empty area under the text (m3-11-week-wide.png).",
+    "Week in progress: the dot matrix draws last week's grey dots for days that have not happened yet. It is labeled 'where higher' and the headline is like-with-like, but it can read as odd (m3-fresh-...-week-phone.png).",
+    "Month with a gap: the running total is drawn as a flat line across the missing days. This is documented (a gap adds nothing) and the days are hatched and labeled 'No data'.",
+    "Browser tests use the Tokyo clock against a Chicago walker, so a browser-zone slip would show. Expected values come from simulator/.local/manifest.json or hand sums, not app code. No hollow test found.",
+    "Hardware tests are not applicable. 'Owner reviews the design' is Steven's and is not done.",
+    "qa/report holds duplicate ' 2.png' screenshots from the repeated runs (git-ignored, harmless).",
+    "I did not run the Figma MCP spot check (no gate, and the task did not ask for one)."],
   "checks": [
-    { "check": "Fake device with offline gap and resend: database equals the device ledger", "test": "simulator/tests/01_fake_device.test.mjs (scenario had offline gap, late backlog, lost-reply resend; samples, daily totals, walks, events compared with ledger)", "result": "pass" },
-    { "check": "One year with known trend, quiet days, missing days: database equals manifest for every day", "test": "simulator/tests/02_history.test.mjs (every day, trend fit, quiet days, missing days have no rows)", "result": "pass" },
-    { "check": "Simulated data labeled and easy to delete", "test": "simulator/tests/04_label_delete.test.mjs (flag set only by owner, real walker snapshot unchanged, nothing simulated left, re-run safe)", "result": "pass" },
-    { "check": "Milestone 1 still passes", "test": "npm run check:m1 (40/40)", "result": "pass" },
-    { "check": "check:m2 from clean reset", "test": "npm run check:m2 (30/30)", "result": "pass" }
+    { "check": "Every view shows the known trend (Latest, Day, Week, Month, Year, Custom equal the manifest)", "test": "web/tests/e2e/01-views.spec.ts, 08-metrics, 10-distance", "result": "pass" },
+    { "check": "Daylight saving days, partial weeks and empty periods", "test": "web/tests/e2e/02-calendar.spec.ts, web/tests/unit/aggregate.test.ts (23 and 25 hour days)", "result": "pass" },
+    { "check": "Goal in both directions, mid-period, at the end, with too little walking", "test": "web/tests/e2e/03-goals.spec.ts, web/tests/db/goal_result.test.mjs", "result": "pass" },
+    { "check": "Any custom range equals a hand calculation", "test": "web/tests/e2e/04-custom.spec.ts, aggregate.test.ts", "result": "pass" },
+    { "check": "Nothing looks unfinished with no baseline or goal", "test": "web/tests/e2e/05-fresh.spec.ts; shots reviewed at 390 and 1440", "result": "pass" },
+    { "check": "Works on a phone-size screen, and at 600, 768, 1024, 1280 and 1440", "test": "web/tests/e2e/06-layout.spec.ts, 09-responsive.spec.ts (asserts scrollWidth <= viewport at every width; the layout check is proven to catch a broken layout)", "result": "pass" },
+    { "check": "Plan section 9: no secret key in the built web app", "test": "npm run web:secrets (scripts/check-web-secrets.mjs), web/tests/unit/secrets.test.ts proves it catches one", "result": "pass" },
+    { "check": "A caller cannot record a goal on another walker, cannot supply a result, and a result is recorded once", "test": "web/tests/db/goal_result.test.mjs (4 tests); migration 20261228000007 reviewed", "result": "pass" },
+    { "check": "Milestone 1 and 2 still pass", "test": "npm run check:m1 (40/40), npm run check:m2 (32/32)", "result": "pass" },
+    { "check": "check:m3: unit 39, db 4, secrets scan, browser 78 (phone and wide), 0 failed", "test": "npm run check:m3", "result": "pass" },
+    { "check": "Owner reviews the design", "test": "Steven; not done", "result": "not run" }
   ],
-  "critic_model": "none (not needed for this milestone)", "date": "2026-12-28" }
+  "critic_model": "none run (agents critic not run; I judged the screenshots myself)", "date": "2026-12-28" }

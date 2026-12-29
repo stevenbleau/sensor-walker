@@ -18,10 +18,32 @@
     "sim:year": "node simulator/generate-year.mjs",
     "sim:delete": "node simulator/delete-simulated.mjs",
     "test:m2": "node --test --test-concurrency=1 simulator/tests/",
-    "check:m2": "npm run db:start && npm run db:reset && npm run test:m2"
+    "check:m2": "npm run db:start && npm run db:reset && npm run test:m2",
+    "web:env": "node scripts/web-env.mjs",
+    "web:dev": "node scripts/web-env.mjs && vite --config web/vite.config.ts",
+    "web:build": "tsc -p web/tsconfig.json && vite build --config web/vite.config.ts",
+    "web:secrets": "node scripts/check-web-secrets.mjs",
+    "test:m3:unit": "vitest run --config web/vitest.config.ts",
+    "test:m3:db": "node --test --test-concurrency=1 web/tests/db/",
+    "test:m3:browser": "playwright test --config web/playwright.config.ts --project phone --project wide",
+    "test:m3": "npm run test:m3:unit && npm run test:m3:db && npm run web:secrets && npm run test:m3:browser",
+    "check:m3": "npm run db:start && npm run db:reset && npm run sim:year && npm run web:env && npm run web:build && npm run test:m3",
+    "shots:m3": "playwright test --config web/playwright.config.ts --project shots-phone --project shots-wide"
   },
   "devDependencies": {
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
+    "@playwright/test": "1.62.0",
+    "@supabase/supabase-js": "^2.109.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "pg": "^8.23.1",
-    "supabase": "^3.8.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "supabase": "^3.8.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
   }
 }

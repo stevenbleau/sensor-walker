@@ -1,0 +1,41 @@
+// Every value the web app assumes, in one place (plan section 2, item 4). Nothing here is secret.
+// Values the database owns (enough data minutes, sample retention, the moving window) are read from
+// public.app_config at run time and are not repeated here.
+
+export const config = {
+  /** Weeks run Monday to Sunday. Plan section 8: "On a Wednesday, compare Monday to Wednesday". [assumed] */
+  weekStartsOn: 1 as 0 | 1,
+  /** Plan section 8: no check-in for over 2 hours shows the notice. */
+  staleAfterHours: 2,
+  /** Plan section 8: a custom range charts by month when it is longer than 3 months. */
+  customMonthlyAboveDays: 92,
+  /** Decimals for pounds. One decimal, so a week's change on this walker is visible. [assumed] */
+  weightDecimals: 1,
+  speedDecimals: 1,
+  /** Distances under this many feet are shown in feet, longer ones in miles. [assumed] */
+  feetBelow: 1000,
+  /**
+   * Latest view, speed chart: each point is the speed over this many seconds centered on it.
+   * One wheel count is about 50 mm, so plain per-second speed moves in coarse steps. [assumed]
+   */
+  latestSpeedWindowSeconds: 5,
+  /** Which number leads each view when the URL names none. Steven, 2026-12-28: distance. */
+  defaultMetric: "distance" as "distance" | "speed" | "weight",
+  /** Distance by bucket is a dot matrix up to this many buckets (a week, a year by month); beyond it, the running total alone. [assumed] */
+  dotMatrixMaxBuckets: 12,
+  /** The tallest column of the dot matrix is at most this many dots (and, by the steps used, at least about 8). [assumed] */
+  dotMatrixMaxDots: 12,
+  /** A goal's dates default to next week (plan section 8). */
+  goalDefault: "next_week" as const,
+  /** The recent average shown beside the goal input covers this many days up to today. [assumed] */
+  recentAverageDays: 14,
+  /** How often the Zero card looks for the walker's answer while a command is waiting. */
+  commandPollSeconds: 20,
+  /**
+   * Plan section 5, normal variation: measured in the repeatability test (milestone 7).
+   * Null until the owner supplies it; then shown as a note by the weight.
+   */
+  normalVariationLb: null as number | null,
+  mmPerFoot: 304.8,
+  feetPerMile: 5280,
+};

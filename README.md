@@ -7,6 +7,8 @@ It is not a medical device.
 - How to run the checks: `docs/checks.md`.
 - Database and upload contract: `docs/database.md`.
 - Simulated data (fake device, one-year history, local login): `docs/simulator.md`.
+- Web app (run it locally, what is not built yet): `docs/web.md`.
 
-Built so far: milestone 1 (database and ingest, running locally) and milestone 2 (simulator).
-`npm install`, then `npm run check:m1` and `npm run check:m2`.
+Built so far: milestone 1 (database and ingest, running locally), milestone 2 (simulator) and
+milestone 3 (web app on simulated data, local only). `npm install`, then `npm run check:m1`,
+`npm run check:m2` and `npm run check:m3`, in that order.

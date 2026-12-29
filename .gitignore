@@ -18,3 +18,8 @@ supabase/.branches/
 
 # simulator output: generated password, manifest, ledger (never committed)
 simulator/.local/
+
+# web app: Playwright output
+web/tests/.auth/
+test-results/
+playwright-report/

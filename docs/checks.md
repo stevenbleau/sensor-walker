@@ -50,11 +50,13 @@ npm run check:m2
 ```
 
 It starts the local stack if needed, wipes the local database and reapplies every migration, then runs
-the tests in `simulator/tests/` in order. About 1 minute, of which the tests are about 35 seconds.
+the tests in `simulator/tests/` in order. About 3 minutes: the last file loads the year four times
+and resets the database once.
 `npm run check:m1` still passes on the same migrations.
 
-The last test file deletes all simulated data, so the database is clean afterwards.
-For milestone 3, run `npm run sim:year` to put the simulated year (and the local login) back.
+The last two test files delete all simulated data, so the database is clean afterwards, and the
+local login's password file is gone: the next load generates a new password (`docs/simulator.md`).
+For milestone 3, run `npm run check:m3` or `npm run sim:year` to put the simulated year (and the local login) back.
 
 | Acceptance check (plan section 10, milestone 2) | Test file |
 | --- | --- |
@@ -63,6 +65,7 @@ For milestone 3, run `npm run sim:year` to put the simulated year (and the local
 | Simulated data is clearly labeled and easy to delete: flagged, a real walker untouched, nothing simulated left | `simulator/tests/04_label_delete.test.mjs` |
 | (extra) the simulator's pure logic with no database: hand-worked section 5 numbers, daylight saving days, same seed same year, device against an in-memory server | `simulator/tests/00_unit.test.mjs` |
 | (extra) the local login: generated password only in a git-ignored file, signs in, sees only the simulated walker | `simulator/tests/03_login.test.mjs` |
+| (Steven, 2026-12-28) the local login is stable: the same email and password work after a database reset and a second load; a new password only when the file is deleted or holds none; never printed | `simulator/tests/05_stable_login.test.mjs` |
 
 | Command | What it does |
 | --- | --- |
@@ -70,6 +73,98 @@ For milestone 3, run `npm run sim:year` to put the simulated year (and the local
 | `npm run sim:device` | Runs the fake device scenario (offline gap, late backlog, resend) |
 | `npm run sim:delete` | Deletes every simulated walker, its rows and the simulated login |
 | `npm run test:m2` | Runs the milestone 2 tests without resetting |
+
+## Milestone 3: web app on simulated data
+
+```
+npm run check:m3
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, loads
+the simulated year (`npm run sim:year`), writes the web app's local settings, builds the web app, and
+runs every milestone 3 test. About 2 minutes, of which the browser tests are about 1 minute 20 seconds. It leaves the
+simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
+
+Order matters when running all three: `npm run check:m2` ends by deleting all simulated data. Run
+`check:m1`, then `check:m2`, then `check:m3` last (or `npm run sim:year` after `check:m2`).
+
+The browser tests run the built app in Chromium (Playwright), served under `/sensor-walker/` the way
+GitHub Pages would serve it, with the browser's clock set to Tokyo time so that any use of the
+browser's time zone instead of the walker's would show. Expected numbers come from the simulator's
+manifest (`simulator/.local/manifest.json`), not from the app's own code.
+
+| Acceptance check (plan section 10, milestone 3) | Test file |
+| --- | --- |
+| Every view shows the simulator's known trend correctly: Latest, Day, Week, Month, Year and Custom equal the manifest | `web/tests/e2e/01-views.spec.ts` |
+| Daylight saving days, partial weeks and empty periods display properly | `web/tests/e2e/02-calendar.spec.ts` |
+| A goal works in both directions, mid-period, at the end, and with too little walking | `web/tests/e2e/03-goals.spec.ts`, `web/tests/db/goal_result.test.mjs` |
+| Any custom range gives the same average as a hand calculation | `web/tests/e2e/04-custom.spec.ts` |
+| With no baseline or goal set, nothing looks unfinished (at 390 and 1440, with screenshots) | `web/tests/e2e/05-fresh.spec.ts` |
+| Works on a phone-size screen: 390 wide, no sideways scroll, every control reachable (also run at 1440) | `web/tests/e2e/06-layout.spec.ts` |
+| Plan section 9: no secret key in the built web app | `scripts/check-web-secrets.mjs` (`npm run web:secrets`), proven to catch one by `web/tests/unit/secrets.test.ts` |
+| A user cannot record a goal result on someone else's walker | `web/tests/db/goal_result.test.mjs` |
+| (extra) the aggregation module with no database: sums before dividing, time zones, 23 and 25 hour days, like-with-like periods, goal progress | `web/tests/unit/aggregate.test.ts` |
+| (extra) plan section 8 "Other behavior": sign in and out, walker picker, simulated label, check-in notice, Zero, display factor, baseline, loading, error, offline, no third-party requests | `web/tests/e2e/07-states.spec.ts` |
+| Owner reviews the design | Steven. Not automated; `npm run shots:m3` makes the screenshots |
+
+The acceptance checks of milestone 3 are about pounds, so `01` to `04` open every view with Weight
+chosen (`?m=weight`); the rest run on the default.
+
+Added after milestone 3 at Steven's request (the metric switch, and the layout at every width):
+
+| Acceptance check | Test file |
+| --- | --- |
+| Speed and distance show the simulator's known numbers: for each view, the plotted values (speed line, distance dots, running total) and the headline card's figures equal the manifest's sums for that period | `web/tests/e2e/08-metrics.spec.ts` (the seven tests named after the views) |
+| A missing day is a gap on all three metrics; a quiet day shows its real small values | `web/tests/e2e/08-metrics.spec.ts` ("a missing day is a gap…") |
+| The goal and baseline lines appear only on Weight | `web/tests/e2e/08-metrics.spec.ts` ("the goal line and the baseline line…") |
+| At 390, 600, 768, 1024, 1280 and 1440: no horizontal scroll on any view with each metric selected, and the metric switch is reachable | `web/tests/e2e/09-responsive.spec.ts` ("every view with … selected", once per metric) |
+| (extra) the switch by keyboard, its text alternative, the table following it, the choice kept in the URL across reload, back, views and dates | `web/tests/e2e/08-metrics.spec.ts` ("the switch…") |
+| (extra) at every width: no clipped or overlapping text, the chart fills its card and follows a resize, no lone narrow column; the layout steps; and proof that the check catches a broken layout | `web/tests/e2e/09-responsive.spec.ts` |
+| (extra) speed and distance arithmetic with no database: sums before dividing, 0 against a gap, the rolling speed by hand, one distance unit | `web/tests/unit/aggregate.test.ts` ("speed and distance for the charts") |
+
+Added on 2026-12-28 at Steven's request (distance is the headline by default, in the Telo style):
+
+| Acceptance check | Test file |
+| --- | --- |
+| With no metric in the URL, every view's headline is distance and equals the manifest's total for that period; the previous-period figure equals the manifest's total for the same days | `web/tests/e2e/10-distance.spec.ts` ("with no metric in the URL…", "Latest: the headline…") |
+| The running total at each bucket equals the manifest's cumulative sum; a missing day adds nothing and is marked as no data | `web/tests/e2e/10-distance.spec.ts` ("the running total at each bucket…"); every view's running total in `08-metrics.spec.ts` |
+| Choosing Weight gives the same numbers, notes and goal line as before | `web/tests/e2e/01` to `04` (all run on the Weight view), `10-distance.spec.ts` ("choosing Weight…") |
+| No "better", "worse", "ahead", "behind", "passed", "beat" or "lead" anywhere in the app's text | `web/tests/e2e/10-distance.spec.ts` ("no better, worse…": every view with each metric, as chart and as table, Goals with goals in every state, Walker; it first proves it can see such a word) |
+| At 390, 768, 1024 and 1440 with Distance as headline: no horizontal scroll, the dot matrix and list fit their cards | `web/tests/e2e/10-distance.spec.ts` ("at 390, 768, 1024 and 1440…"), and `09-responsive.spec.ts` at six widths |
+| (extra) the list: each day against the previous period's same day, neutral words, one style for more and less; tapping a day lists its walks | `web/tests/e2e/10-distance.spec.ts` ("the list…") |
+| (extra) the running total, the dot size (8 to 12 dots) and the difference wording with no database | `web/tests/unit/aggregate.test.ts` ("distance as the headline…") |
+
+Added on 2026-12-28 at Steven's request (the styling matches his Figma file; `docs/design-spec.md`):
+
+| Acceptance check | Test file |
+| --- | --- |
+| Computed styles on the Week view at 390 wide equal the spec: body background, page padding, 48 px header, page title 34 / 40 / 500; 16 px to the switch, 16 px to the cards, 8 px between cards | `web/tests/e2e/11-figma-style.spec.ts` ("page…") |
+| Period switch height 44, padding 2, the active segment's colors; the metric and Chart / Table switches by the same rules, equal-width | `11-figma-style.spec.ts` ("period switch…") |
+| Cards radius 28 and padding 20; headline number 48px / 48px / 700 / -1.44px on Distance, Speed and Weight; unit 17px / 24px, 8 px after it on its baseline; kicker 13px / 16px / 0.78px uppercase; 8 px and 4 px inside the headline card | `11-figma-style.spec.ts` ("cards…") |
+| Stats in Stat/Value 20 / 32, centred | `11-figma-style.spec.ts` ("stats…") |
+| A dot is 10 by 10, 2 px apart, at least 8 tall, label 6 px below; legend as specified | `11-figma-style.spec.ts` ("dot matrix…") |
+| Line chart: 160 px plot, 36 px scale column, 7 px points, 10 px now dot, two-line day labels | `11-figma-style.spec.ts` ("line chart…") |
+| Day-by-day rows: 64 px and 96 px columns, 12 px padding and gaps, rules between rows, one style for more and less | `11-figma-style.spec.ts` ("day-by-day rows…") |
+| Nav height 64, radius 32, 48 px round icon-only items, each with its accessible name and a `title`; the sidebar keeps text labels | `11-figma-style.spec.ts` ("bottom nav…", "chips, the list row card…") |
+| Chips accent-tint, 6 by 12, Label/Small; the list row card radius 24 | `11-figma-style.spec.ts` ("chips, the list row card…") |
+| No stray sizes: every text on every view (chart and table) is one of the spec's 14 type styles | `11-figma-style.spec.ts` ("every text…") |
+| The stylesheet's tokens equal the spec's, and no rule sets type, a radius, a gap, padding or a margin with a literal value | `web/tests/unit/tokens.test.ts` |
+| Contrast 4.5 to 1, tap targets, focus rings, no clipped or overlapping text at six widths | unchanged: `06-layout.spec.ts`, `09-responsive.spec.ts` |
+
+In `08-metrics` and `10-distance` the plotted values are read from the chart itself (each column of
+a chart carries its unrounded value) and compared with sums worked out in the test from the manifest.
+The Day view is by hour and the manifest is by day, so there the hours are checked to add up to the
+day. The Latest speed line is a 5-second rolling average, so its points are not compared one by one:
+the headline and the per-minute bars and table are, and the rolling arithmetic is in the unit tests.
+
+| Command | What it does |
+| --- | --- |
+| `npm run web:dev` | Serves the app locally against the local stack |
+| `npm run web:build` | Type-checks and builds to `web/dist/` |
+| `npm run web:env` | Writes the local settings file from the running stack (public key only) |
+| `npm run web:secrets` | Fails if a secret key is in `web/dist/` |
+| `npm run test:m3` | Runs the milestone 3 tests without resetting (needs the simulated year and a build) |
+| `npm run shots:m3` | Screenshots of every view and state at 390 and 1440 into `qa/report/` (git-ignored), named `m3-<nn>-<what>-<phone or wide>.png`. The plain names show the default, Distance, as the headline; Weight and Speed as the headline are `m3-<nn>-weight-…` and `m3-<nn>-speed-…`; the sizes in between are `m3-size-<600, 768, 1024 or 1280>-<what>.png` |
 
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 
