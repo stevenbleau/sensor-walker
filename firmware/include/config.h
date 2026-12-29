@@ -13,7 +13,9 @@
 // ---- Wheel sensors (Steven, 2026-12-28) ----
 // ONE Hall sensor on the left front wheel. For two sensors change this line to 2 and wire the second
 // board to WHEEL_RIGHT_PIN (docs/wiring.md), and set the walker's wheel_sensors to 2 in the database.
+#ifndef WHEEL_SENSORS   // (the checks also build with -DWHEEL_SENSORS=2 to prove both compile)
 #define WHEEL_SENSORS 1
+#endif
 // With one sensor: which wheel it is on. wl::LEFT uses WHEEL_LEFT_PIN, wl::RIGHT uses WHEEL_RIGHT_PIN.
 #define WHEEL_SINGLE_SIDE wl::LEFT
 
