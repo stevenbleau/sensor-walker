@@ -1,7 +1,7 @@
 // Small building blocks on the Telo tokens: cards, kickers, numbers with a light unit, pills, chips,
 // tables and the designed loading, empty and error states.
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 export function Card({ children, className = "", testId, label }: { children: ReactNode; className?: string; testId?: string; label?: string }) {
   return <section className={`card ${className}`} data-testid={testId} aria-label={label}>{children}</section>;
@@ -138,6 +138,12 @@ export function EmptyState({ title, children, testId = "empty" }: { title: strin
 }
 
 export function ErrorState({ error, onRetry, offline }: { error: Error; onRetry?: () => void; offline?: boolean }) {
+  // The offline text says the numbers load once connected again: so try again when that happens.
+  const wasOffline = useRef(Boolean(offline));
+  useEffect(() => {
+    if (wasOffline.current && !offline) onRetry?.();
+    wasOffline.current = Boolean(offline);
+  }, [offline, onRetry]);
   return (
     <Card className="state" testId={offline ? "offline-state" : "error-state"}>
       <span className="state-mark" aria-hidden="true"><Icon name={offline ? "offline" : "alert"} /></span>

@@ -37,6 +37,11 @@ button, input, select { font: inherit; color: inherit; }
 a { color: inherit; }
 strong { font-weight: 500; }
 :focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
+/* A date field hands keyboard focus to its inner day, month and year parts: ring the whole field. */
+input[type=date]:focus, input[type=date]:focus-within { outline: 2px solid var(--color-text); outline-offset: 2px; }
+/* Links inside a card heading: tall enough to tap. */
+/* (the link sits in the heading's aside) */
+.kicker-aside .link { display: inline-block; padding: 4px 0; margin: -4px 0; line-height: 16px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .muted { color: var(--color-text-muted); }
 
@@ -327,7 +332,9 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
   .sidebyside .metric-lg .metric-value { font-size: 56px; line-height: 60px; letter-spacing: -1.8px; }
   .table .wide-only { display: table-cell; }
   .table th, .table td { padding: 14px 12px; font-size: 15px; }
-  .side .table th, .side .table td { padding: 12px 5px; font-size: 14px; }
+  .side .table th, .side .table td { padding: 12px 4px; font-size: 14px; }
+  .side .table th:first-child, .side .table td:first-child { padding-left: 2px; }
+  .side .table th:last-child, .side .table td:last-child { padding-right: 2px; }
 
   .goals-layout { grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; }
   .walker-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }

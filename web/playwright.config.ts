@@ -23,7 +23,7 @@ export default defineConfig({
   webServer: { command: "node tests/serve-dist.mjs", url: BASE, reuseExistingServer: false, timeout: 30_000 },
   projects: [
     { name: "phone", testMatch: /e2e\/.*\.spec\.ts/, use: phone },
-    { name: "wide", testMatch: /e2e\/(layout|fresh)\.spec\.ts/, use: wide },
+    { name: "wide", testMatch: /e2e\/\d+-(layout|fresh)\.spec\.ts/, use: wide },
     { name: "shots-phone", testMatch: /shots\/.*\.spec\.ts/, use: phone },
     { name: "shots-wide", testMatch: /shots\/.*\.spec\.ts/, use: wide },
   ],
