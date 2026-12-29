@@ -534,3 +534,35 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
   .period > .side { grid-column: 3; grid-row: 2 / span 2; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: var(--space-4); }
   .goals-layout { grid-template-columns: minmax(0, 1fr) 400px; }
 }
+
+/* ---------------------------------------------------------------- the Live page
+   The status line: a 10 px dot (accent while a reading is current, an open neutral ring when not)
+   and Label/LG. The weight is the screen's one Metric/LG, with left and right beside each other in
+   Metric/MD. Three stats in one row at every width. Two charts share the card: weight, then speed. */
+.live-status { gap: var(--space-1); }
+.live-state { display: flex; align-items: center; gap: var(--space-2); font: var(--type-label-lg); }
+.live-dot { width: 10px; height: 10px; border-radius: var(--radius-full); flex-shrink: 0; }
+.live-dot-on { background: var(--color-accent); }
+.live-dot-off { border: 1.5px solid var(--color-text-muted); }
+.live-sides { margin-top: var(--space-3); }
+.live-reading > .live-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.live-reading > .live-stats .stat:nth-child(n) { border-top: 0; border-left: var(--size-rule) solid var(--color-divider); }
+.live-reading > .live-stats .stat:first-child { border-left: 0; }
+.live-stats .stats-note { text-align: center; }
+.live-line-left { stroke: var(--color-text); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+circle.live-lone { fill: currentColor; stroke-dasharray: none; }
+circle.chart-series.live-lone { fill: var(--color-accent); }
+circle.live-line-left.live-lone { fill: var(--color-text); }
+circle.chart-compare.live-lone { fill: var(--color-neutral-400); }
+.live-now { stroke: var(--color-surface); stroke-width: 2; }
+.live-hit { fill: transparent; touch-action: pan-y; }
+.live-chart .readout { font: var(--type-body-small); min-height: 16px; margin-top: var(--space-1); }
+.live-today-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.live-today-list > div { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
+.live-today-list dt { font: var(--type-body-small); color: var(--color-text-muted); }
+.live-today-list dd { margin: 0; font: var(--type-label-base); font-variant-numeric: tabular-nums; }
+
+@media (min-width: 1280px) {
+  .live-reading > .chart-card { grid-column: 1 / -1; }
+  .live-visuals { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

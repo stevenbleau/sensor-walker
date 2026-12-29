@@ -176,8 +176,8 @@ test("bottom nav: height 64, radius 32, 48 px round icon items, the active one d
     "box-shadow": "rgba(43, 43, 43, 0.05) 0px 0px 0px 1px, rgba(43, 43, 43, 0.05) 0px 2px 6px 0px, rgba(43, 43, 43, 0.16) 0px 10px 24px -6px",
   });
   const items = nav.locator("a");
-  await expect(items).toHaveCount(3);
-  for (const [i, name] of ["Trends", "Goals", "Walker"].entries()) {
+  await expect(items).toHaveCount(4);
+  for (const [i, name] of ["Live", "Trends", "Goals", "Walker"].entries()) {
     const item = items.nth(i);
     const b = await box(item);
     expect([b.width, b.height], name).toEqual([48, 48]);

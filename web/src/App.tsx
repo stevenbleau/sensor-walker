@@ -11,11 +11,13 @@ import { navigate, useAsync, useNow, useOnline, useRoute, useStored } from "./ho
 import { fmtWhen } from "./lib/format";
 import { localDate } from "./lib/tz";
 import { GoalsPage } from "./views/Goals";
+import { LivePage } from "./views/Live";
 import { TrendsPage } from "./views/Trends";
 import { WalkerPage } from "./views/WalkerPage";
 
 const TRENDS = new Set(["latest", "day", "week", "month", "year", "custom"]);
 const NAV = [
+  { key: "live", label: "Live", href: "#/live", icon: "live" },
   { key: "trends", label: "Trends", href: "#/week", icon: "trends" },
   { key: "goals", label: "Goals", href: "#/goals", icon: "goals" },
   { key: "walker", label: "Walker", href: "#/walker", icon: "walker" },
@@ -172,8 +174,9 @@ function Signed({ session, online }: { session: Session; online: boolean }) {
   };
 
   const first = route.path[0] ?? "";
-  const section = TRENDS.has(first) ? "trends" : first === "goals" ? "goals" : first === "walker" ? "walker" : null;
-  if (!section) return <Redirect to="/week" />;
+  const section = first === "live" ? "live" : TRENDS.has(first) ? "trends" : first === "goals" ? "goals" : first === "walker" ? "walker" : null;
+  // Sign-in, and any address the app does not know, land on the Live page (Steven, 2026-12-29).
+  if (!section) return <Redirect to="/live" />;
   const title = NAV.find((n) => n.key === section)!.label;
 
   return (
@@ -209,7 +212,8 @@ function Signed({ session, online }: { session: Session; online: boolean }) {
           </header>
 
           {!online && <OfflineBanner />}
-          {section !== "goals" && <CheckInNotice walker={walker} nowMs={nowMs} today={ctx.today} />}
+          {section !== "goals" && section !== "live" && <CheckInNotice walker={walker} nowMs={nowMs} today={ctx.today} />}
+          {section === "live" && <LivePage />}
           {section === "trends" && <TrendsPage route={route} />}
           {section === "goals" && <GoalsPage />}
           {section === "walker" && <WalkerPage />}
