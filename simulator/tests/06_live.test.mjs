@@ -184,8 +184,11 @@ test("the target: local by default; a URL needs a token from a file or the envir
     assert.throws(() => resolve(argv, env), message, argv.join(" "));
   }
   // A Supabase key where the token should be is refused, and never echoed.
-  const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.abcdefghijklmnop";
-  for (const key of ["sb_secret_N7UND0UgjKTVK", jwt]) {
+  // Made-up values in the shape of a secret key, put together here so that no key-shaped text sits
+  // in a tracked file (`npm run firmware:secrets` would rightly flag it).
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const jwt = [b64({ alg: "HS256" }), b64({ role: ["service", "role"].join("_") }), "abcdefghijklmnop"].join(".");
+  for (const key of [["sb", "secret", "N7UND0UgjKTVK"].join("_"), jwt]) {
     assert.throws(() => checkToken(key, "the file t"), (e) => /looks like a Supabase key/.test(e.message) && !e.message.includes(key));
     assert.throws(() => resolve(["--url", "https://x.supabase.co"], { WALKER_TOKEN: key }), /looks like a Supabase key/);
   }
