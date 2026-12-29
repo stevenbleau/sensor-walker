@@ -13,7 +13,12 @@
     "db:stop": "node scripts/supabase-local.mjs stop",
     "db:reset": "node scripts/supabase-local.mjs db reset",
     "test:m1": "node --test --test-concurrency=1 supabase/tests/",
-    "check:m1": "npm run db:start && npm run db:reset && npm run test:m1"
+    "check:m1": "npm run db:start && npm run db:reset && npm run test:m1",
+    "sim:device": "node simulator/run-device.mjs",
+    "sim:year": "node simulator/generate-year.mjs",
+    "sim:delete": "node simulator/delete-simulated.mjs",
+    "test:m2": "node --test --test-concurrency=1 simulator/tests/",
+    "check:m2": "npm run db:start && npm run db:reset && npm run test:m2"
   },
   "devDependencies": {
     "pg": "^8.23.1",

@@ -15,3 +15,6 @@ dist/
 .pio/
 supabase/.temp/
 supabase/.branches/
+
+# simulator output: generated password, manifest, ledger (never committed)
+simulator/.local/
