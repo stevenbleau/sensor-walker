@@ -906,7 +906,7 @@ function LatestView() {
   const t = walkTotals(walk, factor);
   const startMs = Date.parse(walk.started_at);
   const date = localDate(startMs, walker.time_zone);
-  const pts = secondPoints(samples, appConfig.moving_window_seconds, walker.distance_per_count_mm, factor);
+  const pts = secondPoints(samples, appConfig.moving_window_seconds, walker.distance_per_count_mm, factor, walker.wheel_sensors === 1 ? 1 : 2);
   const spanSeconds = Math.max(1, Math.round((Date.parse(walk.ended_at) - startMs) / 1000) + 1);
   const minutes = byWalkMinute(pts, date);
   const tick = (s: number) => ({ at: s, label: fmtTime(startMs + s * 1000, walker.time_zone) });

@@ -32,6 +32,8 @@ export interface Walker {
   label: string;
   time_zone: string;
   distance_per_count_mm: number;
+  /** 1 or 2: how many front wheels have a sensor. Distance divides the summed counts by this. */
+  wheel_sensors: number;
   height_setting: string | null;
   weight_display_factor: number;
   firmware_version: string | null;
@@ -40,7 +42,7 @@ export interface Walker {
 }
 
 // token_hash is not readable, so the columns are named (docs/database.md).
-const WALKER_COLUMNS = "id,label,time_zone,distance_per_count_mm,height_setting,weight_display_factor,firmware_version,last_seen_at,is_simulated";
+const WALKER_COLUMNS = "id,label,time_zone,distance_per_count_mm,wheel_sensors,height_setting,weight_display_factor,firmware_version,last_seen_at,is_simulated";
 
 export async function fetchWalkers(): Promise<Walker[]> {
   return one(await supabase.from("walkers").select(WALKER_COLUMNS).order("label"));
