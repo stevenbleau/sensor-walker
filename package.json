@@ -17,6 +17,7 @@
     "sim:device": "node simulator/run-device.mjs",
     "sim:year": "node simulator/generate-year.mjs",
     "sim:delete": "node simulator/delete-simulated.mjs",
+    "sim:live": "node simulator/run-live.mjs",
     "test:m2": "node --test --test-concurrency=1 simulator/tests/",
     "check:m2": "npm run db:start && npm run db:reset && npm run test:m2",
     "web:env": "node scripts/web-env.mjs",

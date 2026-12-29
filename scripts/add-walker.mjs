@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // npm run walker:add -- --label "Bench walker" --time-zone America/Chicago --wheel-sensors 1 --email you@example.com
 //
-// Adds a REAL walker (never flagged as simulated), generates its upload token, stores only the
+// Adds a REAL walker (not flagged as simulated unless --simulated is given), generates its upload token, stores only the
 // token's SHA-256 hash, lets one existing user see the walker, and prints ONCE the two lines to
 // paste into firmware/include/secrets.h.
 //
@@ -32,6 +32,8 @@ Options:
   --email                 An existing user's email. That user will see the walker in the web app.
   --distance-per-count    Millimeters per wheel count. Default 50, until the measured 10 m walk.
   --project-file <path>       Use this environment file instead of .env.local in the repository root.
+  --simulated             Flag the walker as simulated: the web app then shows "Simulated data". For a walker
+                          that only the live fake device will feed (npm run sim:live, docs/hosted.md).
 `;
 
 function fail(message) {
@@ -47,6 +49,7 @@ function parseArgs(argv) {
     if (!a.startsWith("--")) fail(`unexpected "${a}".\n\n${USAGE}`);
     const eq = a.indexOf("=");
     const key = eq === -1 ? a.slice(2) : a.slice(2, eq);
+    if (key === "simulated" && eq === -1) { out.simulated = "true"; continue; }
     const value = eq === -1 ? argv[++i] : a.slice(eq + 1);
     if (value === undefined) fail(`--${key} needs a value.\n\n${USAGE}`);
     out[key] = value;
@@ -102,6 +105,8 @@ try {
 if (wheelSensors !== 1 && wheelSensors !== 2) fail(`--wheel-sensors must be 1 or 2.\n\n${USAGE}`);
 if (!/^[^@\s]+@[^@\s]+$/.test(email)) fail(`--email is required: the email of an existing user.\n\n${USAGE}`);
 if (!(distancePerCount > 0)) fail("--distance-per-count must be a number above 0.");
+if (args.simulated !== undefined && args.simulated !== "true" && args.simulated !== "false") fail("--simulated takes no value.");
+const simulated = args.simulated === "true";
 
 const t = target(args["project-file"] ? resolve(args["project-file"]) : DEFAULT_ENV_FILE, Boolean(args["project-file"]));
 const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(t.url + "/");
@@ -157,7 +162,10 @@ const tokenHash = createHash("sha256").update(token).digest("hex");
 
 const made = await call("/rest/v1/walkers?select=id,is_simulated", {
   method: "POST",
-  body: { label, time_zone: timeZone, token_hash: tokenHash, wheel_sensors: wheelSensors, distance_per_count_mm: distancePerCount },
+  body: {
+    label, time_zone: timeZone, token_hash: tokenHash, wheel_sensors: wheelSensors, distance_per_count_mm: distancePerCount,
+    ...(simulated ? { is_simulated: true } : {}),
+  },
 });
 if (!made.ok || !made.json?.[0]?.id) fail(`could not add the walker: ${made.error ?? "no row came back"}`);
 const walker = made.json[0];
@@ -176,17 +184,23 @@ Walker added: "${label}"
   simulated      ${walker.is_simulated ? "yes" : "no"}
   visible to     ${email}
 
-Paste these two lines into firmware/include/secrets.h, replacing the two example lines there.
+${simulated
+    ? `This walker is flagged as simulated: the web app shows "Simulated data" for it.
+To feed it with the live fake device, save the token below (the 64 characters between the quotes)
+as the only line of a file outside the repository, then:
+  npm run sim:live -- --url ${t.url} --token-file <that file> --wheel-sensors ${wheelSensors}
+The token is shown only now. It is not saved anywhere: only its hash is in the database.`
+    : `Paste these two lines into firmware/include/secrets.h, replacing the two example lines there.
 The token is shown only now. It is not saved anywhere: only its hash is in the database.
-If you lose it, delete this walker and add a new one.
+If you lose it, delete this walker and add a new one.`}
 
 #define SUPABASE_URL "${t.url}"
 #define WALKER_TOKEN "${token}"
 `);
-if (isLocal) {
+if (isLocal && !simulated) {
   console.log("Note: this is the LOCAL stack. The firmware only uploads over https, so a real board cannot\n" +
     "reach it. Use a hosted project for the bench test (docs/hosted.md).\n");
 }
-if (wheelSensors !== 1) {
+if (wheelSensors !== 1 && !simulated) {
   console.log("Reminder: set WHEEL_SENSORS to 2 in firmware/include/config.h to match.\n");
 }

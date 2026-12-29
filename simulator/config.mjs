@@ -65,6 +65,26 @@ export const history = {
   // of minutes and to use only a few megabytes, while every day still has realistic walks.
 };
 
+// The live fake device (`npm run sim:live`): one upload a second in real time, like firmware 0.5.0
+// with UPLOAD_INTERVAL_S 1. It runs this loop again and again. The device's own rules decide when
+// it sleeps (2 minutes with no use), so the hands-off phase is longer than that. [assumed] all of it
+export const live = {
+  firmware: "0.5.0-sim",       // marks every upload as coming from the simulator
+  loop: [
+    { kind: "walk", seconds: 90 },
+    { kind: "lean", seconds: 20 },   // a pause, leaning on the walker, wheels still
+    { kind: "walk", seconds: 60 },
+    { kind: "idle", seconds: 175 },  // hands off: awake and not in use for about 2 minutes, then asleep for about 45 s
+  ],                               // the next loop's first wheel count wakes it
+  walkingLb: 106,                  // left + right back leg while walking: where the simulated year ends
+  standingFactor: 1.15,            // leaning reads higher than walking (plan section 12)
+  scatterLb: 5,                    // second-to-second scatter while walking
+  leftShare: 0.52,                 // the left leg's share of the weight
+  countsPerSecond: 13,             // per wheel: about 1.45 mph at 50 mm a count
+  uploadTimeoutMs: 4000,           // give up on one upload after this; its samples go with the next
+  maxSamplesPerUpload: 300,        // a backlog drains 5 minutes an upload
+};
+
 // Local login for the web app in milestone 3. The password is generated at run time.
 export const login = {
   email: "simulated-user@example.test",
