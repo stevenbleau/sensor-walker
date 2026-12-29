@@ -42,12 +42,14 @@ When finished: `npm run db:stop`.
 | `web/src/data/` | The Supabase client and every query (named columns only; `token_hash` is never asked for) |
 | `web/src/components/Chart.tsx` | The SVG chart: teal line, dark latest dot, grey comparison, dashed goal line, gaps left open; bars from zero for totals; the running total with its no-data hatch |
 | `web/src/components/DotMatrix.tsx` | Distance by bucket as columns of dots |
-| `web/src/views/` | Trends (Latest, Day, Week, Month, Year, Custom), Goals, Walker |
+| `web/src/views/` | Live, Trends (Latest, Day, Week, Month, Year, Custom), Goals, Walker |
+| `web/src/lib/live.ts`, `web/src/components/LiveChart.tsx` | The Live page's rules (state of the feed, speed looking back, the walk in progress) and its rolling chart |
 | `web/src/styles/app.css` | The Figma file's tokens and type styles (`docs/design-spec.md`) and every rule built on them; phone first, growing in steps to the desktop layout (see below) |
 | `web/tests/` | Unit, database and browser tests, and the screenshot run (`docs/checks.md`) |
 
 Which table feeds which view: Day by hour and goal progress from `minute_summaries`; Week, Month,
-Year and Custom from `daily_summaries`; the list of walks from `walks`; `samples` on Latest only.
+Year and Custom from `daily_summaries`; the list of walks from `walks`; `samples` on Latest and Live.
+Live reads everything it shows in one call, `live_feed` (below).
 
 ## What leads each view: Distance, Speed or Weight
 
@@ -177,6 +179,73 @@ speed appear when the card is at least 620 px wide. For Speed and Weight it is w
   `web/src/config.ts`; 1 gives the plain per-second speed. Distance on Latest is one bar for each minute
   of the walk (the same rows as its table), because a per-second total is just the speed again.
 
+## The Live page (Steven, 2026-12-29)
+
+`#/live` is the main page: sign-in lands there, any address the app does not know goes there, and it
+is the first item in the nav (Live, Trends, Goals, Walker) on a phone and on a desktop. It shows what
+the walker is reading now and changes every second without a reload.
+
+| On the page | Where it comes from |
+| --- | --- |
+| Status line | The newest reading (`walker_live`) and its age on the database's clock |
+| Weight now, with left and right | The newest reading's `l` and `r`, each no lower than 0, times the display factor |
+| Speed | Distance over the last 5 seconds up to the newest reading, divided by the walking seconds in them. In use and not walking: 0.0. Not in use: a dash |
+| This walk, walking time | The latest row of `walks`, while the walker is in use and that walk had walking within the walk gap (60 s) |
+| Last two minutes | The stored samples of the last 120 seconds: total, left and right on one scale from zero, and speed on its own chart |
+| Today so far | Today's minute sums in the walker's time zone: distance, walking seconds, weight sum divided by walking seconds. A link opens Day |
+
+The states, and what each shows:
+
+| State | Status line | Numbers |
+| --- | --- | --- |
+| Reading at most 5 s old, in use | "Live" | Current |
+| Reading at most 5 s old, not in use | "Awake, not in use" | Current (a pound or less, no speed, no walk) |
+| The walker said it was going to sleep | "Asleep since 2:14:07 pm" | Marked "Last known reading" with its time |
+| Reading older than 5 s, no word of sleep | "No update for 42 seconds" (then minutes, hours) | Marked "Last known reading" with its time |
+| No reading ever | "Never heard from this walker", or "No live reading yet" when it has uploaded before | Dashes |
+| The page itself cannot reach the database for over 5 s | "This page is not getting updates" | Marked "Last known reading" |
+
+An old number is never shown as current: the card's heading drops the word "now" and both the weight
+card and the stats row carry "Last known reading" and the time. The chart's time axis always ends at
+now, so old readings slide off it; after two minutes it says nothing was recorded.
+
+The chart leaves a second open when there is no sample for it (the walker was not in use, or the
+upload has not arrived). Lines are never joined across a gap and nothing is drawn as zero. Speed is
+drawn only for walking seconds. Touching or pointing at a chart reads out that second.
+
+Wording: the page states readings and times. It gives no advice and does not say whether a number
+is more or less than it ought to be. A simulated walker carries the "Simulated data" chip as on
+every page, and the "A tracking prototype. Not a medical device." line is at the foot.
+
+### How the page gets its updates, and why
+
+**It asks once a second.** While the tab is in view the page calls one database function,
+`live_feed`, every second (`web/src/views/Live.tsx`). The other choice was Supabase Realtime, which
+pushes row changes to the browser over a WebSocket. Asking was chosen because:
+
+- **It needs nothing extra to be running.** The local stack is started without the Realtime
+  container (`npm run db:start`), and a hosted project needs no publication, no replication setting
+  and no Realtime quota. One function that already obeys Row Level Security is all there is.
+- **One answer holds everything, at one instant.** The reading, the samples, the walk, today's sums
+  and the database's clock come from one snapshot. With Realtime the page would get the reading
+  pushed and still have to ask for the rest.
+- **Age is measured on the database's clock.** Every answer carries `server_now`. "No update for
+  42 seconds" is that clock minus the time the database took the reading, so a phone with a wrong
+  clock still shows the right age. Between answers the page only adds the time that has passed.
+- **Stopping and starting is trivial.** When the tab is hidden the timer is cleared and nothing is
+  asked. When it is shown again the page reads the whole two-minute window at once. There is no
+  connection to rebuild and no missed message to recover.
+- **A walker sends a reading every second anyway**, so a push would arrive once a second too. Asking
+  costs at most one second of extra delay.
+
+What it costs: 3,600 small requests an hour for each open tab (see "Live uploads: what they cost"
+in `docs/firmware.md`). Each read asks only for samples newer than the last one it holds; every
+15 seconds, and whenever the tab comes back, it reads the full window again so samples that arrived
+late are picked up. One read runs at a time: a slow answer is never overtaken.
+
+If many people were to watch at once, or the free-tier request numbers matter, Realtime is the
+change to make. Nothing else on the page would need to change.
+
 ## The look: Steven's Figma file
 
 **Decision (Steven, 2026-12-28): the web app's styling matches his Figma file "Telotherapy-App", page
@@ -213,7 +282,7 @@ Where the app differs from Figma, and why:
 | The dot matrix can be up to 13 dots tall | One dot is a round number, so the tallest column is 7 to 13 dots; the drawing is never under 8 rows |
 | The baseline line (round `neutral-400` dots) and the labels on the goal and baseline lines | Figma has a goal line only; the plan wants the baseline as a separate labeled line |
 | The metric switch is a second segmented control under the date row | Steven, 2026-12-28: above the headline card it changes |
-| The bottom nav is centred, with three items | The app has no Session button beside it |
+| The bottom nav is centred, with four items | The app has no Session button beside it |
 | The walker's name and the "Simulated data" chip sit at the right of the header | The plan needs both; the header stays 48 high |
 | Latest: "Same day" is a heading for screen readers only | That card became the Figma list row (title, small line, chevron), which has no overline |
 | A day with nothing to compare shows the 12 by 3 px bar alone on the right | Figma repeats "Rest day" there; the app says "No data" once, in the middle |
@@ -250,6 +319,9 @@ arrangement started at 1024, which left the chart narrower than on a phone.
 
 All are in `web/src/config.ts`.
 
+- Live: one read a second, a reading is current for 5 seconds, the chart covers 2 minutes, speed looks
+  back 5 seconds (`livePollSeconds`, `liveFreshSeconds`, `liveWindowSeconds`, `liveSpeedWindowSeconds`).
+
 - Distance leads every view (`defaultMetric`). Dots up to 12 buckets, about 8 to 12 dots tall, one dot a round number.
 - Pounds are shown with one decimal; speed in mph with one decimal; distance in feet under 1,000 ft, then miles;
   one unit down a list, with two decimals for miles.
@@ -269,6 +341,6 @@ All are in `web/src/config.ts`.
 - Changing the walker's settings (label, time zone, height setting) from the app.
 - Height-change markers on charts are coded but the simulated year has no height change, so they are
   not covered by a browser test.
-- Left and right load are stored but not shown (plan section 8).
+- Left and right load are shown on the Live page only. The other pages show the total (plan section 8).
 - Deployment to GitHub Pages (milestone 8). No analytics, no third-party requests: the font is bundled.
 - Per-second detail exists only for the last 90 days (retention), so Latest is the only per-second view.

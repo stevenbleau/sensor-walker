@@ -16,6 +16,7 @@ The spec is `sensor-walker-plan.md`, sections 5, 7 and 9. This is a tracking pro
 | `walks` | One walk | `started_at` and `ended_at` are its first and last walking second; `walking_seconds`, `weight_sum_lb`, `peak_weight_lb`, `distance_mm` |
 | `events` | Zeroing, sleep, wake, check-in, faults, calibration, height changes | Unique on `(walker_id, t, type)` |
 | `commands` | A request from the app, such as `zero` | `status`: `pending`, `sent`, `done`, `failed`; `result` |
+| `walker_live` | The newest reading a walker sent (one row a walker; 2026-12-29) | `t`, `l`, `r`, `lc`, `rc`, `in_use`, `moving`, `sleeping`, `asleep_since`, `received_at`. Not a sample: see "The `now` reading" below |
 | `app_config` | The single config row | Not in the plan's table list. Holds the [assumed] values (below) |
 
 View `daily_summaries`: the minute rows grouped into the walker's local days, with `avg_weight_lb`,
@@ -83,10 +84,12 @@ Request, as in plan section 7:
   "sent_at": "2026-12-28T23:15:00Z",
   "samples": [{"t": "2026-12-28T23:10:01Z", "l": 9.4, "r": 8.7, "lc": 9, "rc": 9}],
   "events": [{"t": "2026-12-28T23:09:58Z", "type": "wake", "data": {"source": "wheel"}}],
-  "command_results": [{"id": "<command id>", "status": "done", "result": {}}]
+  "command_results": [{"id": "<command id>", "status": "done", "result": {}}],
+  "now": {"t": "2026-12-28T23:15:00Z", "l": 9.4, "r": 8.7, "lc": 9, "rc": 9, "in_use": true, "moving": true, "sleeping": false}
 }
 ```
 
+- `now` is optional (below). An upload with `now` and no samples is valid.
 - Times are UTC and end in `Z`. Sample times are cut to the whole second.
 - `l` and `r` are pounds and may be negative. `lc` and `rc` are whole counts, 0 or more.
 - Event `type` is lower_snake_case. `data` is an object and optional.
@@ -140,6 +143,28 @@ insert into public.walker_access (user_id, walker_id) values ('<auth user id>', 
 
 `openssl rand -hex 32` makes a suitable token.
 
+### The `now` reading (live uploads, 2026-12-29)
+
+Firmware 0.5.0 sends `now` in every upload: what the walker reads at that moment, in use or not.
+
+- `t`: the second it was read. `l`, `r`: pounds, as in a sample. `lc`, `rc`: wheel counts in that second.
+- `in_use`, `moving`: the walker's own view of plan section 5. `sleeping`: true in the last upload
+  before sleep and in the hourly check-in while asleep, false otherwise. All three are required.
+- It is checked like the rest: a missing or mistyped field, or a time more than an hour ahead,
+  refuses the whole upload with 400 and a message that starts with `now`.
+- **It is not a sample.** It goes to `walker_live`, one row a walker, and replaces the row only when
+  its `t` is the same or newer: a late or repeated upload never puts an older reading back. It never
+  touches `samples`, the summaries or `walks`. A second in use is still stored through `samples`.
+- `asleep_since` is the `t` of the first reading that said `sleeping`; later sleeping readings keep
+  it; a reading that is awake clears it. `received_at` is the database's clock when the row was written.
+- Uploads without `now` (older firmware, the simulated year) work as before and leave the row alone.
+
+`public.live_feed(p_walker, p_after, p_seconds)` is the web app's Live page in one read: the
+database's clock, the `walker_live` row, the samples of the last `p_seconds` (default 120, at most
+600; only those after `p_after` when given), the latest walk and today's minute sums in the walker's
+time zone. It runs with the caller's rights, so Row Level Security decides what comes back; for a
+walker the caller cannot see it returns nothing.
+
 ## Security
 
 - Row Level Security is on for every table. Table privileges are granted explicitly, never by default.
@@ -148,6 +173,8 @@ insert into public.walker_access (user_id, walker_id) values ('<auth user id>', 
   `baselines` for those walkers; update and delete their `baselines` (the plan's web app needs this);
   read `app_config`. Nothing else. `walkers.token_hash` is not readable, so the web app must name the
   walker columns it wants rather than `select=*`.
+- `walker_live`: readable for walkers listed for the user; nobody can write it through the API. Only
+  `ingest` writes it. `live_feed` can be run by logged-in users and returns only what they may read.
 - `ingest_batch`, `rebuild_summaries` and `purge_old_samples` can be run only with the service role.
 - The service role key is used only inside the Edge Function, from the environment Supabase provides.
   It is not in this repository. Public sign-up is off in `supabase/config.jsonc`.
