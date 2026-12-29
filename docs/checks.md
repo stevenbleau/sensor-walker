@@ -272,6 +272,12 @@ No hardware test is among these. The firmware's upload task only compiles (`docs
 | The chart advances every second; a gap is left open | same test (`data-last-t` moves on; two separate runs after 4 silent seconds) |
 | A stale feed is marked stale; old numbers are not shown as current | same test: "No update for N seconds" counting up, "Last known reading" with its time, the word "now" gone |
 | Awake and not in use; asleep since a time (not "no update"); awake again | `13-live.spec.ts` ("awake and not in use, asleep…") |
+| Three charts in the order Distance, Speed, Weight | `13-live.spec.ts` ("live: the numbers are what was sent…") |
+| The distance line ends at the distance sent through `ingest` in the window, and the number is written beside the chart | same test: seconds sent x 325 mm, worked by hand; `web/tests/unit/live.test.ts` ("distance covered within the window") |
+| A gap in readings is a gap in the distance line; it picks up at the same level | same test (two pieces, open seconds between them); `live.test.ts` |
+| No status card; the status is one line in the header for live, awake, asleep, stale and never, with a polite live region that does not change every second | `13-live.spec.ts` (`statusInHeader` in every state; the stale announcement stays the same while the visible count goes up); `live.test.ts` ("the header's status line") |
+| The header fits the walker label and "Simulated data" on a phone | `13-live.spec.ts` (`statusInHeader`, every state and 390 to 1440) |
+| Charts stacked under 768, two and one from 768, three across from 1280; no sideways scroll | `13-live.spec.ts` ("a hidden tab stops asking…": the widths loop) |
 | A hidden tab stops asking and catches up when shown | `13-live.spec.ts` ("a hidden tab stops asking…"): requests counted |
 | 390 to 1440 with no sideways scroll, charts and labels inside their cards | same test at seven widths; every state at 390 and 1440 |
 | Wording: no advice or judgment, "Simulated data", the not-a-medical-device line | every state in `13-live.spec.ts` (`plainWording`) |

@@ -28,10 +28,10 @@ const MM_PER_SECOND = 325;
 const MPH = (MM_PER_SECOND * 3600) / 1_609_344;
 
 const size = () => (test.info().project.name.endsWith("wide") ? "wide" : "phone");
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, at: string = size()) {
   mkdirSync(reportDir, { recursive: true });
   const style = await page.addStyleTag({ content: ".shell{position:relative}.tabbar{position:absolute!important}" });
-  await page.screenshot({ path: join(reportDir, `live-${name}-${size()}.png`), fullPage: true });
+  await page.screenshot({ path: join(reportDir, `live-${name}-${at}.png`), fullPage: true });
   await style.evaluate((el) => (el as Element).remove());
 }
 
@@ -138,7 +138,8 @@ async function statusInHeader(page: Page, what: string) {
     return out;
   });
   expect(problems, what).toEqual([]);
-  if (size() === "phone") await expect(page.getByTestId("walker-label"), what).toBeVisible();
+  // Under 1024 the walker's label is in the header (from 1024 it is in the sidebar).
+  if (page.viewportSize()!.width < 1024) await expect(page.getByTestId("walker-label"), what).toBeVisible();
   await expect(page.getByTestId("simulated-label"), what).toBeVisible();
 }
 const num = async (page: Page, id: string) => Number(await page.getByTestId(id).getAttribute("data-value"));
@@ -267,6 +268,7 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
 
   // The readout names a second's numbers.
   const plot = page.locator("[data-testid=live-weight-chart] .live-hit");
+  await plot.scrollIntoViewIfNeeded(); // on a phone the weight chart is the third down the page
   const box = (await plot.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.97, box.y + box.height / 2);
   await expect(page.getByTestId("live-weight-chart-readout")).toContainText("total 105.7 lb, left 55.5 lb, right 50.2 lb");
@@ -436,10 +438,7 @@ test("a hidden tab stops asking; shown again it catches up at once; the layout h
       expect(b.width, `${width} px: ${b.id} is ${b.width} wide`).toBeGreaterThanOrEqual(280);
       expect(b.tightest, `${width} px: ${b.id} time labels are ${b.tightest} px apart`).toBeGreaterThanOrEqual(24);
     }
-    if (size() === "wide" && (width === 768 || width === 1024)) {
-      mkdirSync(reportDir, { recursive: true });
-      await page.screenshot({ path: join(reportDir, `live-live-${width}.png`), fullPage: true });
-    }
+    if (size() === "wide" && (width === 768 || width === 1024)) await shot(page, "live", String(width));
     // The chart is as wide as its place in the card and its labels stay inside it.
     const problems = await page.evaluate(() => {
       const out: string[] = [];

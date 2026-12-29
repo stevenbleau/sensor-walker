@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { secondPoints, type SampleRow } from "../../src/lib/aggregate";
 import {
   agoWords, clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, runs, statusLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
-  type LiveRow,
+  type LiveRow, type LiveState, type StatusWords,
 } from "../../src/lib/live";
 
 const T0 = Date.UTC(2026, 11, 29, 15, 0, 0);
@@ -33,8 +33,8 @@ describe("the state of the feed", () => {
 });
 
 describe("the header's status line", () => {
-  const words = { ageSeconds: 0, asleepSince: "5:07 pm", lastReadingAt: "2:50:57 pm", heardBefore: false };
-  const line = (state: Parameters<typeof statusLine>[0], over: Partial<typeof words> = {}) => statusLine(state, { ...words, ...over });
+  const words: StatusWords = { ageSeconds: 0, asleepSince: "5:07 pm", lastReadingAt: "2:50:57 pm", heardBefore: false };
+  const line = (state: LiveState, over: Partial<StatusWords> = {}) => statusLine(state, { ...words, ...over });
   it("names every state in a few words", () => {
     expect(line("live").text).toBe("Live");
     expect(line("awake").text).toBe("Awake, not in use");

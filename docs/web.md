@@ -187,31 +187,73 @@ the walker is reading now and changes every second without a reload.
 
 | On the page | Where it comes from |
 | --- | --- |
-| Status line | The newest reading (`walker_live`) and its age on the database's clock |
+| Status line, in the page header under the "Live" title | The newest reading (`walker_live`) and its age on the database's clock |
 | Weight now, with left and right | The newest reading's `l` and `r`, each no lower than 0, times the display factor |
 | Speed | Distance over the last 5 seconds up to the newest reading, divided by the walking seconds in them. In use and not walking: 0.0. Not in use: a dash |
 | This walk, walking time | The latest row of `walks`, while the walker is in use and that walk had walking within the walk gap (60 s) |
-| Last two minutes | The stored samples of the last 120 seconds: total, left and right on one scale from zero, and speed on its own chart |
+| Last two minutes: three charts, Distance, Speed, Weight (the order of the metric switch on Trends) | The stored samples of the last 120 seconds. Distance: the distance covered within the window. Speed: its own chart. Weight: total, left and right on one scale from zero |
 | Today so far | Today's minute sums in the walker's time zone: distance, walking seconds, weight sum divided by walking seconds. A link opens Day |
 
 The states, and what each shows:
 
 | State | Status line | Numbers |
 | --- | --- | --- |
-| Reading at most 5 s old, in use | "Live" | Current |
-| Reading at most 5 s old, not in use | "Awake, not in use" | Current (a pound or less, no speed, no walk) |
-| The walker said it was going to sleep | "Asleep since 2:14:07 pm" | Marked "Last known reading" with its time |
+| Reading at most 5 s old, in use | "Live" (followed by "updated 3 seconds ago" only when the reading is over 1 second old) | Current |
+| Reading at most 5 s old, not in use | "Awake, not in use" (with the same age when over 1 second) | Current (a pound or less, no speed, no walk) |
+| The walker said it was going to sleep | "Asleep since 2:14 pm" | Marked "Last known reading" with its time |
 | Reading older than 5 s, no word of sleep | "No update for 42 seconds" (then minutes, hours) | Marked "Last known reading" with its time |
-| No reading ever | "Never heard from this walker", or "No live reading yet" when it has uploaded before | Dashes |
+| No reading ever | "Not heard from yet", or "No live reading yet" when it has uploaded before | Dashes |
 | The page itself cannot reach the database for over 5 s | "This page is not getting updates" | Marked "Last known reading" |
 
-An old number is never shown as current: the card's heading drops the word "now" and both the weight
-card and the stats row carry "Last known reading" and the time. The chart's time axis always ends at
-now, so old readings slide off it; after two minutes it says nothing was recorded.
+**The status line (Steven, 2026-12-29: "get rid of the live card").** There is no status card. The
+status is one line in the page header, directly under the "Live" title: a dot (teal while the reading
+is current, an open grey ring when it is not) and the words in the table above, without the
+explanatory sentences the card had. It sits on a row of its own, so on a phone the walker's label and
+the "Simulated data" tag keep their place to the right of the title. The header has a slot for it
+(`#page-head-status` in `web/src/App.tsx`, empty and absent on the other pages) and the Live page
+fills it. The wording is `statusLine` in `web/src/lib/live.ts`.
 
-The chart leaves a second open when there is no sample for it (the walker was not in use, or the
-upload has not arrived). Lines are never joined across a gap and nothing is drawn as zero. Speed is
-drawn only for walking seconds. Touching or pointing at a chart reads out that second.
+For screen readers the line people see is hidden, because it counts seconds. Beside it is a polite
+live region (`role="status"`) that says the state and changes only when the state changes: "Live",
+"Awake, not in use", "Asleep since 2:14 pm", "No update since 2:50:57 pm" (the time of the last
+reading, where the visible line counts), "Not heard from yet". So a state is announced once, not once
+a second.
+
+An old number is never shown as current: the weight card's heading drops the word "now" and both the
+weight card and the stats row carry "Last known reading" and the time. This did not change when the
+card went. The charts' time axis always ends at now, so old readings slide off it; after two minutes
+the card says nothing was recorded.
+
+**The three charts (Steven, 2026-12-29: "show the three main graphs in realtime").** One card, "Last
+two minutes", holds Distance, Speed and Weight in that order, each with the same axis from two
+minutes ago to now, redrawn every second.
+
+- **Distance** is the distance covered within the window: 0 at the left edge, then each recorded
+  second adds its own distance. The line climbs while the walker is walking and stays level while it
+  is in use and not rolling. A second's distance is the one used everywhere else (`secondPoints` in
+  `web/src/lib/aggregate.ts`: the two wheels' counts added, divided by the walker's `wheel_sensors`,
+  times its distance per count); the sum is `windowDistanceMm` in `web/src/lib/live.ts`. The number
+  at "now" is written at the top right of the chart ("107 ft"), so it can be read without touching.
+  As the window moves on, walking that is now more than two minutes old leaves the sum, so the whole
+  line steps down by that much: the chart always says "in these two minutes". It is in feet; the
+  unit comes from the app's usual rule (miles from 1,000 ft), which two minutes of walking does not
+  reach (1,000 ft in 120 s is 5.7 mph). The axis top is never under 30 ft (`liveChartMinFt`).
+- **Speed** and **Weight** are as before: speed for walking seconds only; total, left and right
+  weight on one scale from zero, with the legend.
+
+Every chart leaves a second open when there is no sample for it (the walker was not in use, or the
+upload has not arrived). Lines are never joined across a gap and nothing is drawn as zero: after a
+gap the distance line picks up at the level it had reached, with nothing drawn in between. Touching
+or pointing at a chart reads out that second.
+
+| Window | The three charts |
+| --- | --- |
+| under 768 | Stacked, each the width of the card (318 px at 390) |
+| 768 to 1279 | Distance and Speed side by side (336 px each at 768), Weight across the card under them |
+| 1280 and up | Three across (293 px each at 1280, 346 at 1440) |
+
+Three across is not used under 1280 because each chart would be about 216 px wide at 768 and 1024,
+which crowds the three time labels.
 
 Wording: the page states readings and times. It gives no advice and does not say whether a number
 is more or less than it ought to be. A simulated walker carries the "Simulated data" chip as on
