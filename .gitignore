@@ -1,0 +1,17 @@
+.worktrees/
+node_modules
+.DS_Store
+qa/report/
+qa/run.log
+
+# secrets (plan section 9): commit only the *.example files
+.env
+.env.*
+!.env.example
+firmware/include/secrets.h
+
+# build output and local tooling
+dist/
+.pio/
+supabase/.temp/
+supabase/.branches/
