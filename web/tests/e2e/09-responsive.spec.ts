@@ -220,6 +220,8 @@ test("the layout check itself catches a card that is too wide, clipped text and 
   expect(await problems(page)).toEqual([]);
   const broken = async (css: string) => {
     const style = await page.addStyleTag({ content: css });
+    // The chart redraws from a ResizeObserver: let it, or a narrowed chart is read at its old width.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const found = await problems(page);
     await style.evaluate((el) => (el as Element).remove());
     return found.join("\n");
