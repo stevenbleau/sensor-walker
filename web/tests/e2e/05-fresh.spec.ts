@@ -21,7 +21,7 @@ async function shot(page: Page, name: string) {
   // capture would paint it across the middle).
   const style = await page.addStyleTag({ content: ".shell{position:relative}.tabbar{position:absolute!important}" });
   await page.screenshot({ path: join(reportDir, `m3-fresh-${name}-${size()}.png`), fullPage: true });
-  await style.evaluate((el) => el.remove());
+  await style.evaluate((el) => (el as Element).remove());
 }
 const pageText = (page: Page) => page.locator("body").innerText();
 

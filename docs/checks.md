@@ -79,7 +79,7 @@ npm run check:m3
 
 It starts the local stack if needed, wipes the local database and reapplies every migration, loads
 the simulated year (`npm run sim:year`), writes the web app's local settings, builds the web app, and
-runs every milestone 3 test. About TIME_TOTAL, of which the tests are about TIME_TESTS. It leaves the
+runs every milestone 3 test. About 1 minute 20 seconds, of which the browser tests are about 50 seconds. It leaves the
 simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
 
 Order matters when running all three: `npm run check:m2` ends by deleting all simulated data. Run
