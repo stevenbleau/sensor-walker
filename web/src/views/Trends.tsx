@@ -355,7 +355,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
             {!summary.enough && <FewNote seconds={summary.totals.walkingSeconds} />}
             {compare && compare.summary.avgLb !== null && (
               <p className="hero-line" data-testid="previous-line">
-                {compareName}: <strong data-testid="previous-avg" data-value={compare.summary.avgLb}>{fmtLb(compare.summary.avgLb)} lb</strong>
+                {compareName}: <strong data-testid="previous-avg" data-value={compare.summary.avgLb}>{fmtLb(compare.summary.avgLb)}{"\u00a0"}lb</strong>
                 {!compare.summary.enough && <span className="muted"> (only {minutesWords(compare.summary.totals.walkingSeconds)} of walking)</span>}
               </p>
             )}
@@ -364,6 +364,7 @@ function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: 
         {compare && compare.summary.avgLb !== null && (
           <p className="hero-diff" data-testid="difference">{differenceText(summary.avgLb, compare.summary.avgLb)} {sideBySide ? "in the first range" : `than ${compare.partial ? "the same days before" : "the period before"}`}.</p>
         )}
+        {estimated && <p className="hero-diff" data-testid="estimated-note">Estimated: every weight here is the reading multiplied by this walker's display factor of {factor}.</p>}
         <p className="hero-note">{NOTE}{config.normalVariationLb !== null && ` Day-to-day changes of ${config.normalVariationLb} lb are normal.`}</p>
       </Card>
 
@@ -566,7 +567,7 @@ function LatestView() {
         <Card testId="latest-day-card">
           <Kicker>Same day</Kicker>
           <p className="muted">This walk started {fmtDate(date)} at {fmtTime(startMs, walker.time_zone)}.</p>
-          <a className="button button-quiet" href={`#/day/${date}`}>Open the day</a>
+          <a className="button button-outline button-small" href={`#/day/${date}`}>Open the day</a>
         </Card>
       </div>
     </div>

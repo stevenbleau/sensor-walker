@@ -60,7 +60,8 @@ function niceScale(values: number[]): { min: number; max: number; ticks: number[
   const rough = (hi - lo) / 3;
   const pow = Math.pow(10, Math.floor(Math.log10(rough)));
   const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
-  const min = Math.floor((lo - step * 0.15) / step) * step;
+  let min = Math.floor((lo - step * 0.15) / step) * step;
+  if (min < 0 && lo >= 0) min = 0; // pounds below zero are never drawn unless a reading is
   const max = Math.ceil((hi + step * 0.15) / step) * step;
   const ticks: number[] = [];
   for (let t = min; t <= max + step / 2; t += step) ticks.push(Math.round(t * 1000) / 1000);
@@ -129,8 +130,11 @@ export function Chart({
             <text x={M.left - 8} y={Y(t)} className="chart-axis" textAnchor="end" dominantBaseline="middle">{t === scale.ticks[scale.ticks.length - 1] ? `${t} ${unit}` : t}</text>
           </g>
         ))}
-        {xTicks.map((t) => (
-          <text key={t.at} x={X(t.at)} y={height - 8} className="chart-axis" textAnchor="middle">{t.label}</text>
+        {xTicks.map((t, i) => (
+          <text
+            key={t.at} x={X(t.at)} y={height - 8} className="chart-axis"
+            textAnchor={ticks && i === 0 ? "start" : ticks && i === xTicks.length - 1 ? "end" : "middle"}
+          >{t.label}</text>
         ))}
 
         {selectedIndex !== null && points[selectedIndex] && (

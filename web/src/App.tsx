@@ -194,7 +194,7 @@ function Signed({ session, online }: { session: Session; online: boolean }) {
         <main className="main" id="main">
           <header className="page-head">
             <div>
-              <p className="page-kicker" data-testid="walker-label">{walker.label}</p>
+              {walkers.length === 1 && <p className="page-kicker" data-testid="walker-label">{walker.label}</p>}
               <h1 className="page-title">{title}</h1>
             </div>
             <div className="page-head-side">

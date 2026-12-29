@@ -19,7 +19,7 @@ export function WalkerPage() {
     <div className="walker-layout" data-testid="walker-page">
       <div className="stack">
         <Card testId="status-card">
-          <Kicker aside={walker.is_simulated ? <Chip tone="outline">Simulated data</Chip> : undefined}>Walker</Kicker>
+          <Kicker>Walker</Kicker>
           <h2 className="card-title">{walker.label}</h2>
           <dl className="facts">
             <div><dt>Last check-in</dt><dd data-testid="last-check-in">{walker.last_seen_at ? fmtWhen(Date.parse(walker.last_seen_at), walker.time_zone, today) : "Not yet"}</dd></div>

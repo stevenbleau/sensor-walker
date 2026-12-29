@@ -23,7 +23,7 @@
     "web:dev": "node scripts/web-env.mjs && vite --config web/vite.config.ts",
     "web:build": "tsc -p web/tsconfig.json && vite build --config web/vite.config.ts",
     "web:secrets": "node scripts/check-web-secrets.mjs",
-    "test:m3:unit": "vitest run --root web --dir tests/unit",
+    "test:m3:unit": "vitest run --config web/vitest.config.ts",
     "test:m3:db": "node --test --test-concurrency=1 web/tests/db/",
     "test:m3:browser": "playwright test --config web/playwright.config.ts --project phone --project wide",
     "test:m3": "npm run test:m3:unit && npm run test:m3:db && npm run web:secrets && npm run test:m3:browser",

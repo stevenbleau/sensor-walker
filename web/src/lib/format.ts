@@ -193,7 +193,7 @@ export function bucketLongLabel(b: Bucket, timeZone: string): string {
     case "day": return fmtDay(b.range.start);
     case "month": {
       const whole = parts(b.range.start).day === 1 && periodOf("month", b.range.start).end === b.range.end;
-      return whole ? fmtMonth(b.range.start) : fmtRange(b.range);
+      return whole ? `${fmtMonthShort(b.range.start)} ${parts(b.range.start).year}` : fmtRange(b.range, false);
     }
   }
 }
