@@ -157,6 +157,14 @@ project by the engineer: tested against the local stack by address and token onl
 of running, about 75,000 a day. The free plan's 500,000 calls a month `[assumed]` would be used up
 in under 7 days, leaving none for the real walker. Always pass `--minutes`. The numbers, and what
 the real walker's live uploads use, are in `docs/firmware.md`, "Live uploads: what they cost".
+With a window, and a time limit of its own (15 minutes unless `--minutes` says otherwise; the
+window has a button for more), it is `npm run sim:gui` with the same options, plus `--site` for the
+"Open the Live page" link (`docs/simulator.md`, "The window"):
+
+```
+npm run sim:gui -- --url https://<project-ref>.supabase.co --token-file ~/sim-walker-token --site https://<user>.github.io/sensor-walker/
+```
+
 To remove the simulated walker and its data, delete its row in the dashboard (Table editor,
 `walkers`): everything it sent goes with it.
 

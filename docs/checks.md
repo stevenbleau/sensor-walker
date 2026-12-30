@@ -351,3 +351,51 @@ before each command and points the CLI there. The repository stays the only sour
 can be deleted at any time. Set `SENSOR_WALKER_STACK_DIR` to use a different folder.
 
 Do not run `npx supabase start` directly from this folder while it is in iCloud Drive.
+
+## The simulator's window (Steven, 2026-12-29)
+
+```
+npm run check:gui
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, loads
+the simulated year, builds the web app, then runs the window's tests: the control and the rig with
+no clock or network, the server and the real command against a stand-in for `ingest` on this
+machine, and a browser at the window's size, once in every state and once beside the web app's Live
+page on the local stack. About 2 minutes. It leaves the simulated year loaded. Screenshots go to
+`qa/report/sim-gui-*.png`. Nothing in it touches a hosted project.
+
+Run it before `check:m2` (which deletes the simulated data) or load the year again afterwards.
+`check:m2`, `check:live` and `check:m3` still pass unchanged: `sim:live` now takes its upload loop
+from `simulator/lib/live-runner.mjs`, which the window shares.
+
+| Asked for | Test |
+| --- | --- |
+| Left alone it is `sim:live`: the automatic loop sends exactly the same uploads | `simulator/gui/tests/01_control.test.mjs` ("the automatic loop sends exactly what sim:live sends"); `simulator/tests/06_live.test.mjs` unchanged, in `check:m2` and `check:live` |
+| Stop and Start change what the device samples and uploads: walking seconds and wheel counts only while walking; not in use after Stop; `sleeping` after the idle time, then silence; a wake event on Start | `01_control.test.mjs` ("Stop and Start…"); the real command over HTTP in `03_server.test.mjs` ("the command…") |
+| Manual walking is the loop's walking: same speed, weight and scatter | `01_control.test.mjs` (same test: second for second against `liveReading`) |
+| The switch returns to the loop | `01_control.test.mjs` ("the switch…"); `browser/01-states.spec.ts` |
+| The hosted time limit stops the uploads: 15 minutes by default, hands off, asleep, then nothing, no hourly check-in; "15 more minutes" | `01_control.test.mjs` ("a time limit…", "a hosted project gets 15 minutes…"); `browser/01-states.spec.ts` ("a hosted project…") |
+| The numbers shown are the device's own readings | `01_control.test.mjs` ("the window's numbers…"); against the database through the Live page in `browser/02-live.spec.ts` |
+| The server refuses a wrong Host, a wrong Origin and a missing or wrong key, serves only its fixed files, and binds only 127.0.0.1 | `03_server.test.mjs` ("the server: 127.0.0.1 only…") |
+| It exits when the page stops checking in (about 10 s), after one last upload; nothing is left running | `03_server.test.mjs` ("the command…": the stream is closed, the process ends, the port is closed) |
+| Ctrl+C: the page is told, one last upload, exit | `03_server.test.mjs` ("Ctrl+C…"); `browser/02-live.spec.ts` |
+| The token appears in no response and no log line; no token argument, no secret key | `03_server.test.mjs` (every response and the whole output searched; "a refused token…"; "the command refuses…") |
+| Starts in about a second | `03_server.test.mjs` ("the command…": ready in under 3 s on a busy machine) |
+| The page loads, the man is animated, Stop then Start change the state shown and the numbers, and the web app's Live page shows the same state within a few seconds | `browser/02-live.spec.ts` (the real command on the local stack; left, right, speed and session feet compared with the Live page) |
+| Every state at the window's size: walking, in use and not moving, hands off, asleep; hosted with time left, time up, an upload error, a refused token, stopped; a narrow window | `browser/01-states.spec.ts`; screenshots `qa/report/sim-gui-*.png` |
+| "SIMULATED DATA" and the not-a-medical-device line always; no advice words; nothing scrolls | `browser/01-states.spec.ts` (`always`, in every state) |
+| The button and the switch have accessible names and visible focus; Space toggles | `browser/01-states.spec.ts` (roles and names, the focus ring's computed style, Space with the focus on the page, on the button and on the switch) |
+| `prefers-reduced-motion`: a still pose for each state | `browser/01-states.spec.ts` ("reduced motion…") |
+| The walk: a foot on the floor does not slide, the legs reach and do not come apart at a joint, knees bend forward, the hands stay on the grips, the stride rate follows the speed, the wheels turn with the floor | `simulator/gui/tests/02_rig.test.mjs`; hands on the grip in the browser in `browser/01-states.spec.ts` |
+
+Not automated: how the walk looks. The engineer read the screenshots; Steven judges it by eye.
+Checked by hand once on this Mac (2026-12-29), with a stand-in for `ingest`: the real Chrome window
+opens at 860 by 680, with Chrome not running and with it already running, and closes on Ctrl+C.
+Never run against a hosted project.
+
+| Command | What it does |
+| --- | --- |
+| `npm run sim:gui` | The live fake device with its window (`docs/simulator.md`, "The window") |
+| `npm run test:gui:unit` | The control, rig, server and command tests (no database, no browser) |
+| `npm run test:gui:browser` | The browser tests (needs the stack, the year loaded and the web app built) |

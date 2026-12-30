@@ -85,6 +85,19 @@ export const live = {
   maxSamplesPerUpload: 300,        // a backlog drains 5 minutes an upload
 };
 
+// The window for the live fake device (`npm run sim:gui`). [assumed] all of it
+export const gui = {
+  window: { width: 860, height: 680 },     // the small app window Chrome opens
+  pageGoneSeconds: 10,                     // the window was closed: stop this long after its connection ends
+  openGraceSeconds: 60,                    // opened a window and no page ever connected: stop
+  hostedMinutes: 15,                       // a hosted project: he stops after this long unless --minutes says otherwise
+  extendMinutes: 15,                       // the "15 more minutes" button
+  speedWindowSeconds: 5,                   // speed looks back this far, as the Live page does (liveSpeedWindowSeconds)
+  localLiveUrl: "http://localhost:5173/#/live",   // `npm run web:dev`
+  mmPerFoot: 304.8,
+  mmPerMile: 1_609_344,
+};
+
 // Local login for the web app in milestone 3. The password is generated at run time.
 export const login = {
   email: "simulated-user@example.test",
