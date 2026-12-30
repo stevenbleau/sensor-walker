@@ -1,28 +1,22 @@
 {
-  "phase": "2-simgui",
+  "phase": "2-m9",
   "result": "PASS",
   "must_fail": [],
   "should_notes": [
-    "Walk looks like walking (legs alternate, feet meet the floor, hands stay on the grips) but is a little stiff: legs are near-straight and the frame in the middle of the cycle bunches both legs together. Steven judges by eye.",
-    "The screenshot named sim-gui-stopped.png shows the simulator-has-stopped overlay, not the plain Stop state; the plain Stop state is sim-gui-real-stopped.png.",
-    "The loop-unchanged test compares with the refactored livePhysical, not a recording from before. I compared old and new live-device code myself over 3000 seconds, 1 and 2 wheel sensors: identical uploads. Consider a stored golden for it.",
-    "The mid-cycle walk frame (cycle 3) is the weakest pose; the walker is a plain frame, plausible but simple.",
-    "Never run against a hosted project by the engineer; docs say so. Not run: opening a real Chrome window on the laptop (browser tests use Playwright).",
-    "Scan: nothing private in the branch (no key, token, real project ref, email, home path, raster picture, file link; placeholders only; commits use the noreply address)."
+    "web/tests/e2e/13-live.spec.ts 'last session on Live is the session Activity lists': fails in the first ~7 minutes after the walker's local midnight (America/Chicago). The note gets a 'yesterday ' prefix and wraps to two lines in the Live stat tile at 1440 and phone; the test allows the prefix for the text but its one-line check then fails. check:m3 failed once at 00:0x, passed 123/123 once rerun after 00:08. Fix: let the tile hold the longer note, or make the test avoid midnight. Role: app-engineer.",
+    "live_feed scans only about (min_walk_seconds+2) x walk_gap_seconds plus the moving window of samples (about 12 minutes of rows with the defaults) per call, so once a second is cheap; no test measures it. Note only.",
+    "Old-database fallback is tested (unit and browser, old-shape session and no session): page shows the latest stored walk by the same rule. No hollow session-rule test found; the five re-pointed tests were honestly re-pointed with hand-worked numbers. The two switch-choice edits only add 'Activity' to a list and weaken nothing.",
+    "Docs state the one rule; hosted.md still says 10 migrations pushed (true of the hosted database), so it does not claim the new one is there. Time zones for the live window follow the walker's zone through the same stored walks; wheel_sensors=1 is covered by the distance formula in the migration but only lightly by tests.",
+    "Question for Steven: the Live tile note wraps just after local midnight; accept it or shorten the wording?"
   ],
   "checks": [
-    {"check": "check:m1", "test": "59 database tests", "result": "pass"},
-    {"check": "check:m2", "test": "40 simulator tests", "result": "pass"},
-    {"check": "check:m4", "test": "69 firmware cases, 7 contract, 28 script tests, secrets scan", "result": "pass"},
-    {"check": "check:live", "test": "db, firmware, 12 sim, 66 web unit, 14 browser", "result": "pass"},
-    {"check": "check:pages", "test": "18 script, 6 unit, 18 browser", "result": "pass"},
-    {"check": "check:gui", "test": "21 node tests, 5 browser tests", "result": "pass"},
-    {"check": "check:m3", "test": "66 unit, 4 db, 98 browser", "result": "pass"},
-    {"check": "token never in any response, log or page", "test": "03_server.test.mjs command and refused-token tests", "result": "pass"},
-    {"check": "refusals over a real socket (Host, Origin, key, traversal)", "test": "03_server.test.mjs first test", "result": "pass"},
-    {"check": "window agrees with the web app Live page", "test": "browser 02-live.spec.ts", "result": "pass"},
-    {"check": "Start/Stop change uploads; hosted limit stops uploads; exit when page leaves", "test": "01_control.test.mjs, 03_server.test.mjs", "result": "pass"}
+    {"check": "Activity: fourth choice, day headline equals sum of listed sessions, count equals rows, sessions list", "test": "web/tests/e2e/14-activity.spec.ts and web/tests/unit/activity.test.ts", "result": "pass"},
+    {"check": "Activity: midnight, 23 and 25 hour days, empty versus data, no judging words", "test": "web/tests/unit/activity.test.ts, 14-activity.spec.ts, 10-distance.spec.ts wording test", "result": "pass"},
+    {"check": "Session rule: 59 s and 60 s gap, 9 s and 10 s minimum read from app_config, first seconds never step back, late batch joins, other user invisible, security invoker", "test": "supabase/tests/11_live_session_rule.test.mjs", "result": "pass"},
+    {"check": "Old database answer does not break the page", "test": "web/tests/unit/live.test.ts and 13-live.spec.ts older database", "result": "pass"},
+    {"check": "Simulator: --no-limit never ends, conflict with --minutes refused, hosted default 15 minutes, countdown in hours", "test": "simulator/gui/tests/01_control.test.mjs and browser states spec", "result": "pass"},
+    {"check": "check:m1 66, m2 40, m4 28 plus firmware 7 and 3, live (db 19, firmware 3, sim 12, web 98 unit and 20 browser), pages 18 and 6 and 18, gui 25 and 6, m3 98 unit and 4 db and 123 browser", "test": "npm run check:*", "result": "pass"}
   ],
-  "critic_model": "not run (the brief for this phase did not call for agents critic)",
-  "date": "2026-12-29"
+  "critic_model": "none run; judged by qa-critic from screenshots and tests",
+  "date": "2026-12-30"
 }
