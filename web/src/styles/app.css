@@ -543,6 +543,13 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
    under Overline column headings, the numbers right aligned as in a table. */
 .period > .state, .period > .sessions-wide { grid-column: 1 / -1; }
 .sessions-card { container-type: inline-size; }
+/* Two ranges side by side: a time such as "10 h 44 min" needs the card's width on a phone, so under 600 the second range sits below the first. */
+.period-activity .sidebyside { grid-template-columns: minmax(0, 1fr); }
+.period-activity .sidebyside > div + div { border-left: 0; padding-left: 0; border-top: var(--size-rule) solid var(--color-divider); padding-top: var(--space-4); }
+@media (min-width: 600px) {
+  .period-activity .sidebyside { grid-template-columns: 1fr 1fr; }
+  .period-activity .sidebyside > div + div { border-top: 0; padding-top: 0; border-left: var(--size-rule) solid var(--color-divider); padding-left: var(--space-4); }
+}
 .session-head { display: none; }
 .session-rows { display: flex; flex-direction: column; }
 .session-row { display: grid; grid-template-columns: var(--list-time) minmax(0, 1fr); column-gap: var(--space-3); row-gap: var(--space-0-5); padding: var(--space-3) 0; border-top: var(--size-rule) solid var(--color-divider); }

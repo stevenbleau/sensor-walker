@@ -126,7 +126,7 @@ async function switchReachable(page: Page, what: string) {
       };
     });
   });
-  expect(state.map((s) => s.text), what).toEqual(["Distance", "Speed", "Weight"]);
+  expect(state.map((s) => s.text), what).toEqual(["Distance", "Speed", "Weight", "Activity"]);
   for (const s of state) {
     expect(s.inWindow, `${what}: ${s.text} is inside the window`).toBe(true);
     expect(s.onTop, `${what}: ${s.text} is not covered`).toBe(true);

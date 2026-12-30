@@ -23,7 +23,7 @@ export default defineConfig({
   webServer: { command: "node tests/serve-dist.mjs", url: BASE, reuseExistingServer: false, timeout: 30_000 },
   projects: [
     { name: "phone", testMatch: /e2e\/.*\.spec\.ts/, use: phone },
-    { name: "wide", testMatch: /e2e\/\d+-(layout|fresh|live)\.spec\.ts/, use: wide },
+    { name: "wide", testMatch: /e2e\/\d+-(layout|fresh|live|activity)\.spec\.ts/, use: wide },
     // Milestone 8: the build under the GitHub Pages subpath, and the sign-in messages (npm run check:pages).
     { name: "pages-phone", testMatch: /tests\/pages\/.*\.spec\.ts/, use: phone },
     { name: "pages-wide", testMatch: /tests\/pages\/.*\.spec\.ts/, use: wide },

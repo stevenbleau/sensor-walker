@@ -128,6 +128,26 @@ Added after milestone 3 at Steven's request (the metric switch, and the layout a
 | (extra) at every width: no clipped or overlapping text, the chart fills its card and follows a resize, no lone narrow column; the layout steps; and proof that the check catches a broken layout | `web/tests/e2e/09-responsive.spec.ts` |
 | (extra) speed and distance arithmetic with no database: sums before dividing, 0 against a gap, the rolling speed by hand, one distance unit | `web/tests/unit/aggregate.test.ts` ("speed and distance for the charts") |
 
+Added on 2026-12-29 at Steven's request (Activity, the fourth measurement; `docs/web.md`). These run
+inside `npm run check:m3`; the browser file runs at 390 wide and at 1440 wide.
+
+| Acceptance check | Test |
+| --- | --- |
+| The activity figures for a day, a week, a month and a year from known walks: times add up, counts, average and longest session, days with a session, time in use | `web/tests/unit/activity.test.ts` ("a day", "a week", "a month and a year") |
+| A session crossing midnight, and the 23 and 25 hour days: the walker's local day of its start | same file ("which day a session belongs to…") |
+| An empty period against a period with data: no data is a gap, in use with no session is zero | same file ("an empty period is not a period with data") |
+| The time formatting: "1 h 12 min", "8 min", "under 1 min"; the word "session" from one constant | same file ("the time of activity as text") |
+| Activity can be chosen on Trends at phone and desktop sizes; the choice (`m=activity`) survives a reload and moving between periods and dates | `web/tests/e2e/14-activity.spec.ts` ("Activity is the fourth choice…") |
+| On a day, the headline time equals the sum of the listed sessions' lengths, the number of sessions equals the number of rows, and each row is the manifest's walk | same file ("a day: the headline time…") |
+| Week, month and year show the chart of walking time and the count, equal to the manifest; a chosen day lists its sessions; a month opens from the year; days to come and days with no data have no bar | same file ("a week…", "a week in progress and a month with a gap…", "a month and a year…") |
+| Latest and Custom range, and two ranges side by side with nothing said about the difference | same file ("latest and custom range…") |
+| A period with nothing recorded says "No sessions recorded" and shows no number | same file ("a period with nothing recorded…") |
+| The sessions cannot be read: a plain message, no crash, and Try again works | same file ("when the sessions cannot be read…") |
+| The simulated-data tag is there; no goal, baseline, comparison, "enough data" note, advice or judging word; only the app's colors; nothing cut off, overlapping or off the window; tiles aligned | same file ("every Activity view…", "the Activity views at the sizes in between…") |
+| The other three measurements are unchanged | every earlier file of `web/tests/e2e/`. Two of their lines name the switch's choices and now list four (`08-metrics.spec.ts`, `09-responsive.spec.ts`); nothing else in them was touched |
+
+The same run saves `qa/report/activity-<day|week|month|year|…>-<phone|wide>.png` for looking at.
+
 Added on 2026-12-28 at Steven's request (distance is the headline by default, in the Telo style):
 
 | Acceptance check | Test file |
