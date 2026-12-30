@@ -19,6 +19,7 @@
     "sim:year": "node simulator/generate-year.mjs",
     "sim:delete": "node simulator/delete-simulated.mjs",
     "sim:live": "node simulator/run-live.mjs",
+    "sim:gui": "node simulator/run-gui.mjs",
     "test:m2": "node --test --test-concurrency=1 simulator/tests/",
     "check:m2": "npm run db:start && npm run db:reset && npm run test:m2",
     "web:env": "node scripts/web-env.mjs",
@@ -52,6 +53,10 @@
     "test:pages:browser": "playwright test --config web/playwright.config.ts --project pages-phone --project pages-wide",
     "test:pages": "npm run test:pages:scripts && npm run test:pages:unit && npm run web:secrets && npm run test:pages:browser",
     "check:pages": "npm run db:start && npm run db:reset && npm run sim:year && npm run web:env && npm run web:build && npm run test:pages",
+    "test:gui:unit": "node --test --test-concurrency=1 simulator/gui/tests/",
+    "test:gui:browser": "playwright test --config simulator/gui/playwright.config.ts",
+    "test:gui": "npm run test:gui:unit && npm run test:gui:browser",
+    "check:gui": "npm run db:start && npm run db:reset && npm run sim:year && npm run web:env && npm run web:build && npm run test:gui",
     "shots:m3": "playwright test --config web/playwright.config.ts --project shots-phone --project shots-wide"
   },
   "devDependencies": {

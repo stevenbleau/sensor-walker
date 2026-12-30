@@ -210,7 +210,11 @@ export class Motion {
 
   step(dtSeconds, { moving, speedMps, handsOn }) {
     const dt = Math.min(Math.max(dtSeconds, 0), 0.1);
-    const ease = (now, to, perSecond) => now + (to - now) * (1 - Math.exp(-perSecond * dt));
+    // Eases towards `to` and then arrives, so a figure that has stopped is still.
+    const ease = (now, to, perSecond) => {
+      const next = now + (to - now) * (1 - Math.exp(-perSecond * dt));
+      return Math.abs(to - next) < 0.002 ? to : next;
+    };
     this.walk = ease(this.walk, moving ? 1 : 0, 4.5);
     this.hands = ease(this.hands, handsOn || moving ? 1 : 0, 3.2);
     this.speed = ease(this.speed, moving ? speedMps : 0, 2.5);

@@ -87,7 +87,7 @@ export const live = {
 
 // The window for the live fake device (`npm run sim:gui`). [assumed] all of it
 export const gui = {
-  window: { width: 860, height: 640 },     // the small app window Chrome opens
+  window: { width: 860, height: 680 },     // the small app window Chrome opens
   pageGoneSeconds: 10,                     // the window was closed: stop this long after its connection ends
   openGraceSeconds: 60,                    // opened a window and no page ever connected: stop
   hostedMinutes: 15,                       // a hosted project: he stops after this long unless --minutes says otherwise
