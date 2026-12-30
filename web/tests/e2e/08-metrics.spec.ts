@@ -427,9 +427,9 @@ test("the switch: keyboard, text alternative, the table follows it, and the choi
   await open(page, `week/${monday}`);
   const sw = page.getByTestId("metric-switch");
   const current = sw.locator("[aria-current=page]");
-  // Named, with three named choices; distance is the default and is not written into the URL.
+  // Named, with four named choices (Activity was added on 2026-12-29); distance is the default and is not written into the URL.
   await expect(page.getByRole("navigation", { name: "Headline and chart show" })).toBeVisible();
-  await expect(sw.getByRole("link")).toHaveText(["Distance", "Speed", "Weight"]);
+  await expect(sw.getByRole("link")).toHaveText(["Distance", "Speed", "Weight", "Activity"]);
   await expect(current).toHaveText("Distance");
   expect(page.url()).not.toContain("m=");
   await expect(page.getByTestId("period")).toHaveAttribute("data-metric", "distance");

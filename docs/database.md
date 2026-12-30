@@ -165,17 +165,34 @@ database's clock, the `walker_live` row, the samples of the last `p_seconds` (de
 time zone. It runs with the caller's rights, so Row Level Security decides what comes back; for a
 walker the caller cannot see it returns nothing.
 
-`session` in that answer (`20261229000010_live_session.sql`) is the walker's current stretch of being
-awake, or its last one: `started_at`, `ended_at` (null until it sleeps) and `distance_mm`.
+`session` in that answer is the walker's current or most recent session under the one rule of the
+app, the rule of `public.walks` (`20261229000011_live_session_rule.sql`; Steven, 2026-12-29: "Yes,
+same rule"). Before that migration it was one stretch of the walker being awake
+(`20261229000010_live_session.sql`); events no longer start or end it.
 
-- It starts at the walker's latest `wake` or `boot` event since its last `sleep` event. With no such
-  event it starts at the first sample after the last `sleep` event (or the first sample ever).
-- It ends at the `sleep` event. The walker counts as asleep when no sample, `wake` or `boot` is newer
-  than its latest `sleep` event; then `session` is the one that ended there. A `check_in` is not a wake.
-- `distance_mm` is the usual rule over the stored samples from start to end: summed counts divided by
-  the walker's `wheel_sensors`, times its distance per count. It can hold several walks.
-- No session yet (no events and no samples): null. Nothing is stored for it; it is read from `events`
-  and `samples` each time, with the caller's rights. `ingest` and the upload contract did not change.
+| Key | Meaning |
+| --- | --- |
+| `started_at` | Its first walking second |
+| `ended_at` | Null while a walking second now would still join it: the database's clock is at most `walk_gap_seconds` after its last walking second. After that, its last walking second |
+| `distance_mm` | The stored walk's distance |
+| `walking_seconds` | Its length: the stored walk's walking seconds |
+| `counted` | True for a stored walk. False for the first seconds of a walk (below) |
+
+- **It is the stored walk, read as it is.** `ingest` rebuilds the walks around every upload that
+  brings a sample, in the same transaction, so with one upload a second the latest row of `walks`
+  is at most a second behind the walker. Nothing about the rule is repeated in `live_feed`, and the
+  gap and the minimum are read from `app_config` on every call.
+- **The first seconds of a walk** are not a stored walk yet (under `min_walk_seconds`). They are
+  returned too, with `counted: false` and no end: the walking seconds since the last break of over
+  `walk_gap_seconds`, grouped as `rebuild_summaries` groups them, with the same distance formula
+  over the same samples. At `min_walk_seconds` it is the stored walk with the same start and
+  distance. If the gap passes first, it was not a session and `session` is the last stored walk
+  again. This is the one place `live_feed` reads raw samples for the session: at most the last
+  `(min_walk_seconds + 2) x walk_gap_seconds` seconds of them.
+- **A late batch** changes the stored walks (it can join two), and `session` follows at the next read.
+- No stored walk and no walking in progress: null. Nothing is stored for the session itself.
+- `walk` is unchanged (the latest stored walk). `ingest`, the upload contract, the function's
+  signature and its grants did not change; it still runs with the caller's rights.
 
 ## Security
 

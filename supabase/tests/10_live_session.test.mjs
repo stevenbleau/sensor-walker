@@ -1,7 +1,10 @@
 // The session on the Live page (Steven, 2026-12-29: "show distance in feet of the current session").
-// A session is one stretch of the walker being awake: from its latest `wake` or `boot` event (or,
-// with no such event, its first sample after the last `sleep` event) to its `sleep` event. It can
-// hold several walks and the pauses between them. `live_feed` returns it as `session`.
+// Since 20261229000011_live_session_rule.sql a session is one stored walk, the same thing Activity
+// lists (Steven, 2026-12-29: "Yes, same rule"): walking with pauses under the walk gap (60 s), at
+// least the minimum length (10 s). Being awake, a `wake`, a `boot` or a `sleep` event does not
+// start or end one. `live_feed` returns the current or latest one as `session`. The rule's own
+// tests are in 11_live_session_rule.test.mjs; the two first tests here were written for the earlier
+// meaning (one stretch of being awake) and now say what the same uploads give under the one rule.
 // Everything is sent through `ingest`, as a walker sends it. Expected numbers are worked by hand.
 
 import assert from "node:assert/strict";
@@ -20,7 +23,7 @@ const send = async (walker, { samples = [], events = [] }) => {
 };
 const ms = (text) => (text === null ? null : Date.parse(text));
 
-test("the session's distance is what was sent since the wake, across two walks with a pause; it resets after a sleep and a wake", async () => {
+test("the session is the latest walk, not the time awake: two walks with a long pause are two sessions, and a sleep or a wake changes nothing", async () => {
   // Two wheel sensors, 50 mm a count (the defaults).
   const walker = await createWalker(db);
   const me = await createUser();
@@ -30,82 +33,81 @@ test("the session's distance is what was sent since the wake, across two walks w
   // Never heard from: no session.
   assert.equal(await session(walker, me.jwt), null);
 
-  // An earlier session: boot, then 10 walking seconds of 6 and 8 counts = (6 + 8) / 2 x 50 = 350 mm each.
-  await send(walker, {
-    events: [{ t: iso(T - 300_000), type: "boot", data: {} }],
-    samples: seconds(T - 299_000, 10, { l: 30, r: 28, lc: 6, rc: 8 }),
-  });
+  // A boot alone is not a session.
+  await send(walker, { events: [{ t: iso(T - 300_000), type: "boot", data: {} }] });
+  assert.equal(await session(walker, me.jwt), null);
+
+  // 10 walking seconds of 6 and 8 counts = (6 + 8) / 2 x 50 = 350 mm each. It starts at the first
+  // walking second, not at the boot, and it is long over: it has its end.
+  await send(walker, { samples: seconds(T - 299_000, 10, { l: 30, r: 28, lc: 6, rc: 8 }) });
   let s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), s.ended_at, s.distance_mm], [T - 300_000, null, 10 * 350]);
+  assert.deepEqual([ms(s.started_at), ms(s.ended_at), s.distance_mm], [T - 299_000, T - 290_000, 10 * 350]);
 
-  // It goes to sleep: the session has an end. It is still the last session's number.
+  // It goes to sleep, and it wakes: neither changes the session.
   await send(walker, { events: [{ t: iso(T - 200_000), type: "sleep", data: {} }] });
-  s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), ms(s.ended_at), s.distance_mm], [T - 300_000, T - 200_000, 3500]);
-
-  // It wakes: a new session from the wake, with nothing of the earlier one in it.
+  assert.deepEqual(await session(walker, me.jwt), s);
   await send(walker, { events: [{ t: iso(T), type: "wake", data: { source: "wheel" } }] });
-  s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), s.ended_at, s.distance_mm], [T, null, 0]);
+  assert.deepEqual(await session(walker, me.jwt), s);
 
-  // Walk 1: 20 seconds of 350 mm = 7,000 mm.
+  // Walk 1: 20 seconds of 350 mm = 7,000 mm. A new session, from its own first second.
   const walk1 = seconds(T + 1000, 20, { l: 30, r: 28, lc: 6, rc: 8 });
   await send(walker, { samples: walk1 });
-  assert.equal((await session(walker, me.jwt)).distance_mm, 7000);
+  s = await session(walker, me.jwt);
+  assert.deepEqual([ms(s.started_at), s.distance_mm], [T + 1000, 7000]);
 
   // A pause of 90 seconds leaning on the walker (no counts), then walk 2: 15 seconds of 10 and 10
-  // counts = 500 mm each = 7,500 mm. The pause is longer than the walk gap (60 s), so these are two walks.
+  // counts = 500 mm each = 7,500 mm. The pause is longer than the walk gap (60 s), so walk 2 is a
+  // session of its own: 7,500 mm, not the 14,500 mm since the wake.
   const pause = seconds(T + 21_000, 90, { l: 12, r: 11, lc: 0, rc: 0 });
   const walk2 = seconds(T + 111_000, 15, { l: 31, r: 27, lc: 10, rc: 10 });
   await send(walker, { samples: [...pause, ...walk2] });
   const feed = (await rpc("live_feed", { p_walker: walker.id }, me.jwt)).json;
-  assert.deepEqual([ms(feed.session.started_at), feed.session.ended_at, feed.session.distance_mm], [T, null, 7000 + 7500]);
-  // 14,500 mm / 304.8 = 47.57 ft. The latest walk alone is 7,500 mm: the session is not the walk.
+  assert.deepEqual([ms(feed.session.started_at), ms(feed.session.ended_at), feed.session.distance_mm], [T + 111_000, T + 125_000, 7500]);
+  // It is the stored walk: 7,500 mm / 304.8 = 24.6 ft.
   assert.equal(feed.walk.distance_mm, 7500);
+  assert.equal(ms(feed.walk.started_at), ms(feed.session.started_at));
   const { rows: walks } = await db.query("select count(*)::int as n from public.walks where walker_id = $1 and started_at >= $2", [walker.id, iso(T)]);
   assert.equal(walks[0].n, 2);
 
   // The same upload again (a resend) changes nothing.
   await send(walker, { samples: [...walk1, ...pause, ...walk2], events: [{ t: iso(T), type: "wake", data: { source: "wheel" } }] });
-  assert.equal((await session(walker, me.jwt)).distance_mm, 14_500);
+  assert.deepEqual(await session(walker, me.jwt), feed.session);
 
-  // Asleep again: the number stays, as the last session's, with its end.
+  // Asleep again, and an hourly check-in while asleep: the last session stays as it is.
   await send(walker, { events: [{ t: iso(T + 200_000), type: "sleep", data: {} }] });
-  s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), ms(s.ended_at), s.distance_mm], [T, T + 200_000, 14_500]);
-
-  // An hourly check-in while asleep is not a wake.
+  assert.deepEqual(await session(walker, me.jwt), feed.session);
   await send(walker, { events: [{ t: iso(T + 250_000), type: "check_in", data: {} }] });
-  assert.deepEqual(await session(walker, me.jwt), s);
+  assert.deepEqual(await session(walker, me.jwt), feed.session);
 
-  // Wake and walk 4 seconds: it starts again from zero. 4 x 350 = 1,400 mm.
+  // Wake and walk 4 seconds, five minutes ago: under the minimum (10 s), so it is not a session
+  // and the last session is still walk 2.
   await send(walker, {
     events: [{ t: iso(T + 300_000), type: "wake", data: { source: "load" } }],
     samples: seconds(T + 300_000, 4, { l: 30, r: 28, lc: 6, rc: 8 }),
   });
-  s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), s.ended_at, s.distance_mm], [T + 300_000, null, 1400]);
+  assert.deepEqual(await session(walker, me.jwt), feed.session);
 });
 
-test("with no wake or boot event, the session starts at the first reading after the last sleep", async () => {
+test("with no events at all the session is the same: it starts at its first walking second, and a sleep does not end it", async () => {
   const walker = await createWalker(db);
   const me = await createUser();
   await grantAccess(db, me.id, walker.id);
   const T = Math.floor(Date.now() / 1000) * 1000 - 600_000;
 
-  // No events at all: from the first sample. 5 x 350 mm.
-  await send(walker, { samples: seconds(T, 5, { l: 30, r: 28, lc: 6, rc: 8 }) });
+  // No events at all, 12 walking seconds: a session from the first sample. 12 x 350 mm.
+  await send(walker, { samples: seconds(T, 12, { l: 30, r: 28, lc: 6, rc: 8 }) });
   let s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), s.ended_at, s.distance_mm], [T, null, 1750]);
+  assert.deepEqual([ms(s.started_at), ms(s.ended_at), s.distance_mm], [T, T + 11_000, 4200]);
 
-  await send(walker, { events: [{ t: iso(T + 10_000), type: "sleep", data: {} }] });
-  s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), ms(s.ended_at), s.distance_mm], [T, T + 10_000, 1750]);
+  // A sleep event one second after its last walking second: its end is still its last walking second.
+  await send(walker, { events: [{ t: iso(T + 12_000), type: "sleep", data: {} }] });
+  assert.deepEqual(await session(walker, me.jwt), s);
 
-  // Readings after the sleep with the wake event lost: a new session from the first of them. 3 x 500 mm.
-  await send(walker, { samples: seconds(T + 60_000, 3, { l: 30, r: 28, lc: 10, rc: 10 }) });
+  // Readings 40 seconds later with the wake event lost: under the walk gap, so they belong to the
+  // same session, sleep event or not. 3 x 500 mm more.
+  await send(walker, { samples: seconds(T + 52_000, 3, { l: 30, r: 28, lc: 10, rc: 10 }) });
   s = await session(walker, me.jwt);
-  assert.deepEqual([ms(s.started_at), s.ended_at, s.distance_mm], [T + 60_000, null, 1500]);
+  assert.deepEqual([ms(s.started_at), ms(s.ended_at), s.distance_mm], [T, T + 54_000, 4200 + 1500]);
 });
 
 test("the session's distance follows the walker's wheel sensors and distance per count, like every other distance", async () => {
@@ -136,9 +138,9 @@ test("a user without access gets nothing of the session, and nobody signed out c
   const T = Math.floor(Date.now() / 1000) * 1000 - 600_000;
   await send(walker, {
     events: [{ t: iso(T), type: "wake", data: { source: "wheel" } }],
-    samples: seconds(T, 5, { l: 30, r: 28, lc: 6, rc: 8 }),
+    samples: seconds(T, 12, { l: 30, r: 28, lc: 6, rc: 8 }),
   });
-  assert.equal((await session(walker, me.jwt)).distance_mm, 1750);
+  assert.equal((await session(walker, me.jwt)).distance_mm, 4200);
 
   const foreign = await rpc("live_feed", { p_walker: walker.id }, other.jwt);
   assert.equal(foreign.status, 200, foreign.text);

@@ -26,11 +26,11 @@ type View = Record<string, any>;
 interface Stage { view: View; pressed: string[]; url: string; show(seconds: number): Promise<View>; press?: (action: string) => void; server: any; fail(status: number): void; control: any; close(): Promise<void> }
 
 /** The real device and control behind the real server, in simulated time. `show(s)` runs it on to second s. */
-async function stage({ hosted = false, limitMinutes = null as number | null } = {}): Promise<Stage> {
+async function stage({ hosted = false, limitMinutes = null as number | null, noLimit = false } = {}): Promise<Stage> {
   const cfg = { ...deviceCfg, firmware: liveCfg.firmware, maxSamplesPerUpload: liveCfg.maxSamplesPerUpload };
   const control = new GuiControl({ liveCfg, startMs: START, wheelSensors: 2, limitMinutes });
   const device = new LiveDevice({ cfg, defs: definitions, physical: (t: number) => control.physical(t) });
-  const meter = new SessionMeter({ distancePerCountMm: 50, wheelSensors: 2, speedWindowSeconds: guiCfg.speedWindowSeconds });
+  const meter = new SessionMeter({ distancePerCountMm: 50, wheelSensors: 2, speedWindowSeconds: guiCfg.speedWindowSeconds, walkGapSeconds: definitions.walkGapSeconds, minWalkSeconds: definitions.minWalkSeconds });
   let now = START, at = -1, status = 200;
   const runner = new LiveRunner({
     device, startMs: START,
@@ -39,7 +39,7 @@ async function stage({ hosted = false, limitMinutes = null as number | null } = 
     onTick: (d: any) => meter.after(d),
   });
   const where = hosted
-    ? { kind: "hosted", address: "https://abcdefghijklmnopqrst.supabase.co", liveUrl: "https://someone.github.io/sensor-walker/#/live", assumedCount: true }
+    ? { kind: "hosted", address: "https://abcdefghijklmnopqrst.supabase.co", liveUrl: "https://someone.github.io/sensor-walker/#/live", assumedCount: true, noLimit }
     : { kind: "local", address: "the local stack", liveUrl: guiCfg.localLiveUrl, assumedCount: false };
   const s: Partial<Stage> = { pressed: [], control };
   const look = () => guiView({ nowMs: now, control, device, runner, meter, where, guiCfg, defs: definitions, deviceCfg });
@@ -340,6 +340,65 @@ test("a hosted project: the time left, more time, the end, and an upload error i
     await shot(page, "stopped");
   } finally {
     await s.close();
+  }
+});
+
+test("a hosted project with no time limit says so and has no button for more; a long limit reads as hours and minutes", async ({ page }) => {
+  // --no-limit: "No time limit" where the countdown is, and no "15 more minutes" button.
+  const open = await stage({ hosted: true, noLimit: true });
+  try {
+    await page.goto(open.url);
+    let v = await open.show(28);
+    expect(v.limit).toEqual({ none: true, words: "No time limit" });
+    await expect(page.getByTestId("limit")).toBeVisible();
+    await expect(page.getByTestId("time-left")).toHaveText("No time limit");
+    await expect(page.getByTestId("extend")).toBeHidden();
+    await expect(page.getByRole("button", { name: /more minutes/ })).toHaveCount(0);
+    await expect(page.getByTestId("state")).toHaveText("Walking");
+    await expect(page.getByTestId("toggle")).toBeEnabled();
+    await page.waitForTimeout(1200);
+    await always(page, "hosted, no limit");
+    await shot(page, "hosted-no-limit");
+    // Two hours on it has not ended: still the loop, still no countdown, and never "Time is up".
+    v = await open.show(2 * 3600 + 30);
+    expect([v.mode, v.limit.none]).toEqual(["auto", true]);
+    await expect(page.getByTestId("time-left")).toHaveText("No time limit");
+    await expect(page.getByTestId("state-note")).not.toContainText("Time is up");
+    await expect(page.getByTestId("toggle")).toBeEnabled();
+  } finally {
+    await open.close();
+  }
+
+  // --minutes 600: ten hours. Hours and minutes, not "599:32"; the button still adds 15 minutes.
+  const long = await stage({ hosted: true, limitMinutes: 600 });
+  try {
+    await page.goto(long.url);
+    await long.show(28);
+    await expect(page.getByTestId("time-left")).toHaveText("Time left 9 h 59 min");
+    await expect(page.getByTestId("time-left")).not.toContainText(":");
+    await expect(page.getByRole("button", { name: "15 more minutes" })).toBeEnabled();
+    await page.waitForTimeout(1200);
+    await always(page, "hosted, a long limit");
+    await shot(page, "hosted-long-limit");
+    await page.getByRole("button", { name: "15 more minutes" }).click();
+    await expect(page.getByTestId("time-left")).toHaveText("Time left 10 h 14 min");
+    expect(long.pressed).toEqual(["extend"]);
+    // Under an hour it is the clock again.
+    await long.show(600 * 60 + 15 * 60 - 59 * 60 - 59);
+    await expect(page.getByTestId("time-left")).toHaveText("Time left 59:59");
+  } finally {
+    await long.close();
+  }
+
+  // The local stack with no limit: no row at all, as before.
+  const local = await stage();
+  try {
+    await page.goto(local.url);
+    await local.show(5);
+    await expect(page.getByTestId("state")).toHaveText("Walking");
+    await expect(page.getByTestId("limit")).toBeHidden();
+  } finally {
+    await local.close();
   }
 });
 

@@ -49,10 +49,10 @@ export async function fetchWalkers(): Promise<Walker[]> {
   return one(await supabase.from("walkers").select(WALKER_COLUMNS).order("label"));
 }
 
-export interface AppConfig { enough_data_minutes: number; sample_retention_days: number; moving_window_seconds: number }
+export interface AppConfig { enough_data_minutes: number; sample_retention_days: number; moving_window_seconds: number; min_walk_seconds: number }
 
 export async function fetchAppConfig(): Promise<AppConfig> {
-  return one(await supabase.from("app_config").select("enough_data_minutes,sample_retention_days,moving_window_seconds").single());
+  return one(await supabase.from("app_config").select("enough_data_minutes,sample_retention_days,moving_window_seconds,min_walk_seconds").single());
 }
 
 const SUMS = "active_seconds,walking_seconds,weight_sum_left_lb,weight_sum_right_lb,peak_weight_lb,distance_mm";
@@ -78,6 +78,17 @@ export function fetchWalks(walkerId: string, date: string, timeZone: string): Pr
   return all<WalkRow>((from, to) =>
     supabase.from("walks").select(WALK_COLUMNS).eq("walker_id", walkerId)
       .gte("started_at", iso(dayStartUtc(date, timeZone))).lt("started_at", iso(dayEndUtc(date, timeZone)))
+      .order("started_at").range(from, to));
+}
+
+/**
+ * Walks that started on any local day of a range (the Activity views: a walk is one session).
+ * A year of walks is a few thousand small rows, read a thousand at a time.
+ */
+export function fetchWalksInRange(walkerId: string, range: Range, timeZone: string): Promise<WalkRow[]> {
+  return all<WalkRow>((from, to) =>
+    supabase.from("walks").select(WALK_COLUMNS).eq("walker_id", walkerId)
+      .gte("started_at", iso(dayStartUtc(range.start, timeZone))).lt("started_at", iso(dayEndUtc(range.end, timeZone)))
       .order("started_at").range(from, to));
 }
 

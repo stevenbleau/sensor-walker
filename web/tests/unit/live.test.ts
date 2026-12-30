@@ -1,8 +1,9 @@
 // The Live page's rules, by hand-worked examples (web/src/lib/live.ts).
 import { describe, expect, it } from "vitest";
 import { secondPoints, type SampleRow } from "../../src/lib/aggregate";
+import { lengthText } from "../../src/lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, SESSION_MEANING, sessionInProgress, sessionNote, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, sessionInProgress, sessionLabel, sessionMeaning, sessionNote, sessionOf, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
   type LiveRow,
 } from "../../src/lib/live";
 
@@ -43,24 +44,60 @@ describe("words and clocks", () => {
 });
 
 describe("the session", () => {
-  const open = { started_at: at(-600), ended_at: null, distance_mm: 14_500 };
-  const ended = { ...open, ended_at: at(-60) };
+  // One rule (docs/web.md): a session is a stored walk. Going on while the walk gap has not passed.
+  const open = { startedAt: at(-600), endedAt: null, distanceMm: 14_500, walkingSeconds: 220, counted: true };
+  const ended = { ...open, endedAt: at(-70) };
+  const starting = { startedAt: at(-5), endedAt: null, distanceMm: 1950, walkingSeconds: 6, counted: false };
   it("is always whole feet with a thousands separator, never miles", () => {
     // 14,500 mm / 304.8 = 47.57 ft. 304,800 mm = 1,000 ft. 3 miles = 15,840 ft.
     expect([0, 152, 153, 14_500, 304_800, 3 * 5280 * 304.8].map((mm) => feetText(mm, 304.8))).toEqual(["0", "0", "1", "48", "1,000", "15,840"]);
   });
-  it("is in progress only while the reading is current and the walker has not slept since it started", () => {
+  it("is in progress only while the reading is current and the walk gap has not passed", () => {
     expect((["live", "awake", "asleep", "stale", "never", "unreachable"] as const).map((state) => sessionInProgress(open, state)))
       .toEqual([true, true, false, false, false, false]);
     expect(sessionInProgress(ended, "live")).toBe(false);
     expect(sessionInProgress(null, "live")).toBe(false);
   });
   it("says in one line what it counts, and never calls a session that is over 'this session'", () => {
-    expect(sessionNote(open, true, "5:31 pm", null)).toBe("awake since 5:31 pm");
-    expect(sessionNote(open, false, "5:31 pm", null)).toBe("from 5:31 pm");
-    expect(sessionNote(ended, false, "5:31 pm", "5:40 pm")).toBe("5:31 pm to 5:40 pm");
-    expect(sessionNote(null, false, null, null)).toBeNull();
-    expect(SESSION_MEANING).toBe("A session is the walker's time awake.");
+    expect([sessionLabel(open, true), sessionNote(open, true, "5:31 pm", 10)]).toEqual(["This session", "since 5:31 pm"]);
+    // Over: the label says so, with its start and its length to the second (220 s).
+    expect([sessionLabel(ended, false), sessionNote(ended, false, "5:31 pm", 10)]).toEqual(["Last session", "5:31 pm, 3 min 40 s"]);
+    // Going on by the database's word, but the reading is old: not called "this session".
+    expect(sessionLabel(open, false)).toBe("Last session");
+    // Nothing recorded yet: the label stays, there is no note, and the rule is said once.
+    expect([sessionLabel(null, false), sessionNote(null, false, null, 10)]).toEqual(["This session", null]);
+    expect(sessionMeaning(60, 10)).toBe("A session is 10 s or more of walking, with pauses under 60 s.");
+    expect(sessionMeaning(45, 8)).toBe("A session is 8 s or more of walking, with pauses under 45 s.");
+  });
+  it("the first seconds of a walk are shown as this session and marked as not yet one", () => {
+    expect([sessionLabel(starting, true), sessionNote(starting, true, "5:41 pm", 10)]).toEqual(["This session", "under 10 s so far"]);
+    expect(sessionNote(starting, true, "5:41 pm", 8)).toBe("under 8 s so far");
+    // Never "last session": it is not a session.
+    expect(sessionLabel(starting, false)).toBe("This session");
+  });
+  it("a length to the second", () => {
+    expect([0, 40, 60, 220, 3600, 3725, 7260].map(lengthText)).toEqual(["0 s", "40 s", "1 min", "3 min 40 s", "1 h", "1 h 2 min 5 s", "2 h 1 min"]);
+  });
+  it("comes from the database's session under the one rule; from an older database, from its stored walk by the same rule", () => {
+    const walk = { started_at: at(-100), ended_at: at(-81), walking_seconds: 20, distance_mm: 6500 };
+    const base = { server_now: at(0), walk_gap_seconds: 60, walk };
+    // The database of today: its session as sent, also the first seconds of a walk.
+    expect(sessionOf({ ...base, session: { started_at: at(-100), ended_at: at(-81), distance_mm: 6500, walking_seconds: 20, counted: true } }))
+      .toEqual({ startedAt: at(-100), endedAt: at(-81), distanceMm: 6500, walkingSeconds: 20, counted: true });
+    expect(sessionOf({ ...base, session: { started_at: at(-4), ended_at: null, distance_mm: 1625, walking_seconds: 5, counted: false } }))
+      .toEqual({ startedAt: at(-4), endedAt: null, distanceMm: 1625, walkingSeconds: 5, counted: false });
+    expect(sessionOf({ ...base, walk: null, session: null })).toBeNull();
+    // A database from before the rule: its `session` is the time awake (it has no length). It is
+    // not shown. The stored walk is, by the same rule: over once the gap has passed.
+    const awake = { started_at: at(-5000), ended_at: null, distance_mm: 900_000 };
+    expect(sessionOf({ ...base, session: awake })).toEqual({ startedAt: at(-100), endedAt: at(-81), distanceMm: 6500, walkingSeconds: 20, counted: true });
+    // 81 s after the last walking second is over; 60 s after is still going on; 61 s is over.
+    const endedAgo = (s: number) => sessionOf({ ...base, session: awake, walk: { ...walk, ended_at: at(-s) } })?.endedAt;
+    expect([0, 59, 60, 61].map(endedAgo)).toEqual([null, null, null, at(-61)]);
+    // No stored walk and an old database: nothing to show, and nothing breaks.
+    expect(sessionOf({ ...base, walk: null, session: awake })).toBeNull();
+    // An answer with no `session` key at all (before 20261229000010): the same.
+    expect(sessionOf({ ...base, session: undefined as never })).toEqual({ startedAt: at(-100), endedAt: at(-81), distanceMm: 6500, walkingSeconds: 20, counted: true });
   });
 });
 

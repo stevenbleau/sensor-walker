@@ -232,7 +232,10 @@ new is made up, and the upload contract, `ingest` and the web app are unchanged.
 - The state in the device's words (Walking; In use, not moving; Awake, not in use; Walker asleep),
   speed, weight left and right, and the distance this session in feet. These are the numbers it
   uploads: left and right are the newest reading; speed is the last 5 seconds' distance over their
-  walking seconds, as on the Live page; the session is the samples recorded since it last woke.
+  walking seconds, as on the Live page; the session is the Live page's session, one walk: walking
+  with pauses under 60 seconds, "Last session" once 60 seconds have passed, and the first seconds
+  of a walk counted from zero. The 60 and the 10 are the simulator's own copies (`definitions` in
+  `simulator/config.mjs`) of the database's values, which a device cannot read.
   On the local stack the distance per wheel count is read from the walker's row. For another
   project the window cannot know it and says that it assumes 50 mm.
 - Where it uploads to, uploads sent and failed, and the last failure in plain words.
@@ -243,13 +246,31 @@ new is made up, and the upload contract, `ingest` and the web app are unchanged.
 
 ### The time limit for a hosted project, and why
 
-Each upload to a hosted project is one Edge Function call on that project's plan, about 3,100 an
-hour (`docs/hosted.md`, "Do not leave it running"). So with `--url` and an address that is not this
-machine, he stops by himself after `--minutes`, **15 when not given**. The window shows the time
-left and a "15 more minutes" button. At the end he stops and takes his hands off; the walker goes to
-sleep by its own rule about 2 minutes later, says so in one last upload, and after that nothing is
-sent, not even the hourly check-in, however long the window stays open. "15 more minutes" starts the
-loop again. The local stack has no limit unless `--minutes` is given.
+Each upload to a hosted project is one Edge Function call on that project's plan (`docs/hosted.md`,
+"What it costs to leave it running"). So with `--url` and an address that is not this machine, he
+stops by himself after `--minutes`, **15 when not given**. That default is the safe one for anyone
+who runs the command without thinking about it.
+
+| Option | On a hosted project | The window shows |
+| --- | --- | --- |
+| neither | 15 minutes | "Time left 14:59" and a "15 more minutes" button |
+| `--minutes <n>` | `n` minutes, any length | The time left: a clock under an hour, hours and minutes from an hour up ("Time left 9 h 59 min"). The button adds 15 minutes |
+| `--no-limit` | No limit: it runs until the window is closed or Ctrl+C | "No time limit", and no button |
+
+```
+npm run sim:gui -- --url https://<project-ref>.supabase.co --token-file <path> --no-limit
+npm run sim:gui -- --url https://<project-ref>.supabase.co --token-file <path> --minutes 600
+```
+
+`--no-limit` together with `--minutes` is refused. With `--no-limit` the terminal still prints the
+cost line, and adds the number for a day. The walker still sleeps and wakes by its own rules, so
+the loop goes on exactly as on the local stack.
+
+When a limit ends he stops and takes his hands off; the walker goes to sleep by its own rule about
+2 minutes later, says so in one last upload, and after that nothing is sent, not even the hourly
+check-in, however long the window stays open. "15 more minutes" starts the loop again. The local
+stack has no limit unless `--minutes` is given, and shows no row for it; `--no-limit` there changes
+nothing.
 
 If the project refuses the token (401) or has no `ingest` (404), nothing more is sent, the window
 says why, and the command ends with a failure when the window is closed.

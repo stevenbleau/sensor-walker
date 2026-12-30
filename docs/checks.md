@@ -128,6 +128,26 @@ Added after milestone 3 at Steven's request (the metric switch, and the layout a
 | (extra) at every width: no clipped or overlapping text, the chart fills its card and follows a resize, no lone narrow column; the layout steps; and proof that the check catches a broken layout | `web/tests/e2e/09-responsive.spec.ts` |
 | (extra) speed and distance arithmetic with no database: sums before dividing, 0 against a gap, the rolling speed by hand, one distance unit | `web/tests/unit/aggregate.test.ts` ("speed and distance for the charts") |
 
+Added on 2026-12-29 at Steven's request (Activity, the fourth measurement; `docs/web.md`). These run
+inside `npm run check:m3`; the browser file runs at 390 wide and at 1440 wide.
+
+| Acceptance check | Test |
+| --- | --- |
+| The activity figures for a day, a week, a month and a year from known walks: times add up, counts, average and longest session, days with a session, time in use | `web/tests/unit/activity.test.ts` ("a day", "a week", "a month and a year") |
+| A session crossing midnight, and the 23 and 25 hour days: the walker's local day of its start | same file ("which day a session belongs to…") |
+| An empty period against a period with data: no data is a gap, in use with no session is zero | same file ("an empty period is not a period with data") |
+| The time formatting: "1 h 12 min", "8 min", "under 1 min"; the word "session" from one constant | same file ("the time of activity as text") |
+| Activity can be chosen on Trends at phone and desktop sizes; the choice (`m=activity`) survives a reload and moving between periods and dates | `web/tests/e2e/14-activity.spec.ts` ("Activity is the fourth choice…") |
+| On a day, the headline time equals the sum of the listed sessions' lengths, the number of sessions equals the number of rows, and each row is the manifest's walk. Each row's length is written to the second ("3 min 40 s", "40 s"), and the rows as read from the screen add up to the headline (Steven, 2026-12-29: rows rounded to minutes did not) | same file ("a day: the headline time…": the row texts are read back into seconds and added; `expectSessions` checks every row's words on every view) |
+| Week, month and year show the chart of walking time and the count, equal to the manifest; a chosen day lists its sessions; a month opens from the year; days to come and days with no data have no bar | same file ("a week…", "a week in progress and a month with a gap…", "a month and a year…") |
+| Latest and Custom range, and two ranges side by side with nothing said about the difference | same file ("latest and custom range…") |
+| A period with nothing recorded says "No sessions recorded" and shows no number | same file ("a period with nothing recorded…") |
+| The sessions cannot be read: a plain message, no crash, and Try again works | same file ("when the sessions cannot be read…") |
+| The simulated-data tag is there; no goal, baseline, comparison, "enough data" note, advice or judging word; only the app's colors; nothing cut off, overlapping or off the window; tiles aligned | same file ("every Activity view…", "the Activity views at the sizes in between…") |
+| The other three measurements are unchanged | every earlier file of `web/tests/e2e/`. Two of their lines name the switch's choices and now list four (`08-metrics.spec.ts`, `09-responsive.spec.ts`); nothing else in them was touched |
+
+The same run saves `qa/report/activity-<day|week|month|year|…>-<phone|wide>.png` for looking at.
+
 Added on 2026-12-28 at Steven's request (distance is the headline by default, in the Telo style):
 
 | Acceptance check | Test file |
@@ -277,8 +297,19 @@ No hardware test is among these. The firmware's upload task only compiles (`docs
 | A gap in readings is a gap in the distance line; it picks up at the same level | same test (two pieces, open seconds between them); `live.test.ts` |
 | The status card is back: first card, dot, title and sentence in every state, and no status in the header | `13-live.spec.ts` (`statusCardOnce` in never, live, stale, awake, asleep and at seven widths; each state's sentence) |
 | While live nothing in the status card changes from one second to the next; no number blanks or changes width | `13-live.spec.ts` ("while live, the status card does not change…"): with `sim:live` running, the card's text and box and every live number sampled every 100 ms for 5 s |
-| This session: feet sent through `ingest` since the wake, across two walks and a pause; resets after a sleep and a wake; a user without access gets nothing | `supabase/tests/10_live_session.test.mjs` (also in `check:m1`) |
-| This session on the page: whole feet with a thousands separator, beside This walk, told apart from the chart's number; "Last session" and "Last known reading" when silent or asleep; from zero after a wake | `13-live.spec.ts` ("this session: feet since the walker woke…"); `web/tests/unit/live.test.ts` ("the session") |
+| **One meaning of session** (Steven, 2026-12-29: "Yes, same rule"): `live_feed`'s `session` is the current or latest stored walk. The gap rule at 59 s and at 60 s | `supabase/tests/11_live_session_rule.test.mjs` ("the gap rule…"; also in `check:m1`) |
+| The minimum length: 9 walking seconds is not a session, 10 is | same file ("the minimum length…") |
+| The first seconds of a walk: counted from the first second, marked not counted, never stepping back when it becomes a session (1 to 12 seconds, one by one) | same file ("the first seconds of a walk…") |
+| A walker paused inside the gap is still "this session"; after the gap it is the "last session", equal to the stored walk a user reads for Activity; a sleep or a wake changes nothing | same file ("a walker paused inside the gap…") |
+| A late batch that joins two walks | same file ("a late batch…") |
+| The gap and the minimum come from `app_config`, not from numbers in the function | same file ("the gap and the minimum are read from app_config…": both changed, then put back) |
+| Another user's walker stays invisible; the answer keeps every key an older page reads; still security invoker, not open to the public | same file ("another user's walker…"); `10_live_session.test.mjs` ("a user without access…") |
+| The uploads of the earlier session tests under the one rule: two walks with a long pause are two sessions; events start and end nothing; wheel sensors | `supabase/tests/10_live_session.test.mjs` (its first two tests were written for the time awake and were changed to the one rule) |
+| This session on the page: whole feet with a thousands separator; the earlier walk is not in it; "since 7:11 pm"; "Last session" with its start and length when silent or asleep; it goes on after a short pause and a wake | `13-live.spec.ts` ("this session: feet of the current session…"); `web/tests/unit/live.test.ts` ("the session") |
+| Last session on Live is the session Activity lists: same start, same distance to the millimetre, same length to the second | `13-live.spec.ts` ("last session on Live is the session Activity lists…": the Live page, then the Activity day's last row, then the stored row) |
+| The first ten seconds of a walk on the page: "This session" from the first second, "under 10 s so far" nine times, the number only goes up | `13-live.spec.ts` ("the first ten seconds of a walk…") |
+| The new page against a database without the migration: the stored walk by the same rule, no crash; with no `session` key at all, the same | `13-live.spec.ts` ("a database from before the one rule…": the old answer played back); `live.test.ts` ("comes from the database's session…") |
+| Nothing recorded yet: a dash and the one rule in a sentence | `13-live.spec.ts` ("sign-in lands on Live…") |
 | Charts stacked under 768, two and one from 768, three across from 1280; no sideways scroll | `13-live.spec.ts` ("a hidden tab stops asking…": the widths loop) |
 | A hidden tab stops asking and catches up when shown | `13-live.spec.ts` ("a hidden tab stops asking…"): requests counted |
 | 390 to 1440 with no sideways scroll, charts and labels inside their cards | same test at seven widths; every state at 390 and 1440 |
@@ -376,7 +407,11 @@ from `simulator/lib/live-runner.mjs`, which the window shares.
 | Manual walking is the loop's walking: same speed, weight and scatter | `01_control.test.mjs` (same test: second for second against `liveReading`) |
 | The switch returns to the loop | `01_control.test.mjs` ("the switch…"); `browser/01-states.spec.ts` |
 | The hosted time limit stops the uploads: 15 minutes by default, hands off, asleep, then nothing, no hourly check-in; "15 more minutes" | `01_control.test.mjs` ("a time limit…", "a hosted project gets 15 minutes…"); `browser/01-states.spec.ts` ("a hosted project…") |
+| `--no-limit` on a hosted project never ends by time (26 hours of simulated seconds), sends exactly what the device with no window sends, and still sleeps and wakes every loop; without it a hosted project keeps 15 minutes; the local stack is unchanged | `01_control.test.mjs` ("--no-limit on a hosted project…") |
+| `--no-limit` with `--minutes` is refused | `01_control.test.mjs` ("--no-limit together with --minutes is refused…") |
+| The window's words: "No time limit" and no button; a long limit as hours and minutes ("Time left 9 h 59 min"), the button still adds 15 minutes; a clock under an hour | `01_control.test.mjs` ("the countdown's words…"); `browser/01-states.spec.ts` ("a hosted project with no time limit says so…"; screenshots `sim-gui-hosted-no-limit.png`, `sim-gui-hosted-long-limit.png`) |
 | The numbers shown are the device's own readings | `01_control.test.mjs` ("the window's numbers…"); against the database through the Live page in `browser/02-live.spec.ts` |
+| The window's session is the Live page's: pauses under the walk gap join, 61 s after the last walking second it is "Last session", a burst under 10 s is not one, the first seconds never step back | `01_control.test.mjs` ("the window's session is the Live page's…": against the rule worked out in the test from the uploads); `browser/02-live.spec.ts` (the window's feet against the Live page's) |
 | The server refuses a wrong Host, a wrong Origin and a missing or wrong key, serves only its fixed files, and binds only 127.0.0.1 | `03_server.test.mjs` ("the server: 127.0.0.1 only…") |
 | It exits when the page stops checking in (about 10 s), after one last upload; nothing is left running | `03_server.test.mjs` ("the command…": the stream is closed, the process ends, the port is closed) |
 | Ctrl+C: the page is told, one last upload, exit | `03_server.test.mjs` ("Ctrl+C…"); `browser/02-live.spec.ts` |

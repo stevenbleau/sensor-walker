@@ -36,6 +36,7 @@ When finished: `npm run db:stop`.
 | Path | What |
 | --- | --- |
 | `web/src/lib/aggregate.ts` | The one aggregation module every view uses. It adds sums and walking seconds first and divides last (plan section 5). Also goal progress. |
+| `web/src/lib/activity.ts`, `web/src/views/Activity.tsx` | Activity, the fourth measurement: its definitions and figures (pure), and its views (see "Activity" below) |
 | `web/src/lib/tz.ts`, `periods.ts` | Days, weeks, months and hours in the walker's time zone (23 and 25 hour days), like-with-like comparison periods |
 | `web/src/lib/format.ts` | Every number and date as text |
 | `web/src/config.ts` | Display choices and [assumed] values: decimals, week start, recent-average days, stale-after hours |
@@ -49,7 +50,8 @@ When finished: `npm run db:stop`.
 
 Which table feeds which view: Day by hour and goal progress from `minute_summaries`; Week, Month,
 Year and Custom from `daily_summaries`; the list of walks from `walks`; `samples` on Latest and Live.
-Live reads everything it shows in one call, `live_feed` (below).
+Live reads everything it shows in one call, `live_feed` (below). Activity reads `walks` for the whole
+period and `daily_summaries` for the time in use.
 
 ## What leads each view: Distance, Speed or Weight
 
@@ -59,12 +61,13 @@ number displayed by default in the same style as the figma app mockups". This ov
 8's "Lead with pounds" for the default view only. Everything else in the plan still holds, including
 its wording rules (no better or worse, neutral colors, gaps are gaps).
 
-The switch (Distance, Speed, Weight, in that order) chooses what the headline card and the chart
-show. It sits above the headline card it changes: directly under the period switch and the date row
+The switch (Distance, Speed, Weight, Activity, in that order) chooses what the headline card and the
+chart show. Activity was added on 2026-12-29 and has its own section below; the rest of this section
+is about the first three. It sits above the headline card it changes: directly under the period switch and the date row
 (under the period switch on Latest, under the range fields on Custom), on every view and at every
 width, also while a period is loading or has no data. The other numbers stay beside the headline as tiles.
 
-- **In the URL.** `#/week/2026-12-21` is Distance; `?m=speed` and `?m=weight` name the other two.
+- **In the URL.** `#/week/2026-12-21` is Distance; `?m=speed`, `?m=weight` and `?m=activity` name the others.
   The choices are links, so a reload keeps the choice, the back button undoes it, and it follows you
   across the view switch, the date arrows and the custom range fields. Anything else in `m` means
   Distance. The default is `defaultMetric` in `web/src/config.ts`.
@@ -179,6 +182,80 @@ speed appear when the card is at least 620 px wide. For Speed and Weight it is w
   `web/src/config.ts`; 1 gives the plain per-second speed. Distance on Latest is one bar for each minute
   of the walk (the same rows as its table), because a per-second total is just the speed again.
 
+## Activity: the fourth measurement (Steven, 2026-12-29)
+
+Steven asked: "can you add another 4th main measurement which is activity? so just time of activity,
+number of sessions, and data on each session". Activity is the fourth choice of the metric switch,
+on every period the others have, with the same URL scheme (`?m=activity`), cards, tiles, chart and
+table. Distance is still the default. There is no migration: it reads tables that were already there.
+
+### The definitions (each kept in one place, so it can change in one place)
+
+| Term | What it is | Where it lives |
+| --- | --- | --- |
+| Session | One stored walk: a row of `public.walks`. The database builds it under the plan's rules: walking with gaps under 60 seconds is one walk, a gap of 60 seconds or more starts a new one, and under 10 seconds of walking is not a walk (`walk_gap_seconds`, `min_walk_seconds` in `app_config`, `docs/database.md`). The web app has no second rule | The database. The word on screen is `sessionWord` in `web/src/config.ts`: change "session" there and every Activity view follows |
+| Time of activity | The walking time: the sum of the sessions' walking seconds. So the headline of a day is exactly what its list of sessions adds up to | `web/src/lib/activity.ts` |
+| Time in use | `active_seconds` of the summaries: every second the walker was in use, standing included. A second, smaller line under the headline, named "Time in use, standing included", so it is not taken for the headline | the same file |
+| Number of sessions | The count of walks that started in the period | the same file |
+| Which day | The walker's local day on which the session started (its time zone, 23 and 25 hour days included). A session that runs past midnight is counted whole on the day it started, as the walks list of a day has always done | the same file, `toSession` |
+| Average session | Total walking seconds divided by the number of sessions (sums first, never a mean of daily averages) | the same file |
+
+The walking time on Activity can be a little under the "walking" figure of the other three
+measurements for the same period: those add every walking second of the summaries, and a few
+walking seconds belong to no walk (a burst under 10 seconds). Activity counts sessions only, so its
+headline always equals its list. The Live page's "This session" is the same thing since 2026-12-29
+(Steven: "Yes, same rule"): the walker's current or latest stored walk ("This session" under Live).
+
+### How times are written
+
+A period's time of activity is hours and minutes: "1 h 12 min", "8 min", "2 h"; under a minute it is
+"under 1 min" (`fmtActivityTime` in `web/src/lib/format.ts`). The headline, the tiles and the charts
+stay in hours and minutes. The average and longest session use the walks list's formatting, which
+keeps seconds for short ones ("45 s", "12 min").
+
+**Each row of a day's sessions gives its length to the second**: "3 min 40 s", under a minute
+"40 s", a whole minute "3 min" (`lengthText`, the same file). Rows rounded to minutes did not add up
+to the headline (18 min of rows under a 20 min headline, Steven, 2026-12-29); to the second they do,
+and the headline is that sum in hours and minutes.
+
+### What each period shows
+
+| View | Headline card | Chart | Tiles | Under them |
+| --- | --- | --- | --- | --- |
+| Day | Walking time, "Walking time in 5 sessions.", then "Time in use, standing included: …" | None: a day is its list | Sessions, Average session, Longest session, Distance | The day's sessions, earliest first |
+| Week, Month | The same | Walking time by day, as bars from zero | Sessions, Average session, Longest session, Days with a session ("5 of 7": out of the days so far) | The sessions of the chosen day (to begin with, the latest day that has one) |
+| Year | The same | Walking time by month | The same | Choosing a month opens that month, still on Activity |
+| Custom range | The same; with a second range, the two times and counts side by side and nothing said about the difference | By day, or by month over about 3 months | The same | As Week or Year |
+| Latest | The most recent session's length | Walking seconds in each minute of it | Distance, Average speed, Average weight, Peak weight | The upload card and "Open the day" |
+
+**Each session** is a row with its start time (the walker's time zone), length, distance, average
+speed and average weight on the walker: the figures of the walks list, with the speed added. In a
+narrow card a row is two lines (the day-by-day row's pattern: the time on the left, the length, and
+the other three figures in small grey text under it, with one line below saying which is which).
+From a card 520 px wide inside, a row is one line under column headings. The distances of one list
+share one unit, as everywhere.
+
+**The chart** uses the app's bars. Its unit is minutes until the largest bar reaches two hours, then
+hours (`activityHoursFromMinutes`). A day or month with no data from the walker has no bar and is
+never a zero; one that has not started has none either; one where the walker was in use with no
+session is a stub at zero. The Table button shows the same numbers: walking time, sessions, and on
+a wide card the longest session and the time in use.
+
+**Nothing recorded.** A period with no session shows one card, "No sessions recorded this week"
+(or "on Mon, Dec 21", "in March 2026"), and no number at all: no time, no count, no chart. Under it,
+"The walker sent no data in this period. That is a gap, not a zero.", or, when the walker was in use
+with no walk long enough to count, the time it was in use.
+
+**What is left out on purpose.** No Activity goal and no baseline; the goal card of the other
+measurements is not shown on Activity. No comparison with the period before and no "more" or
+"less". No "enough data" note: that is about averages of pounds, not about counts and times. No
+advice and no word about whether an amount is a lot or a little (plan section 8). Only the app's
+neutral colors and its one teal. Simulated data carries the same "Simulated data" chip as every page.
+
+**Cost.** A year of Activity reads every walk of the year, a thousand rows a request (about two
+requests for the simulated year). If a real walker makes that slow, a small read-only view that
+counts by day is the change to make; it would need a migration.
+
 ## Sign-in messages
 
 | Supabase answers | The page says |
@@ -210,7 +287,7 @@ the walker is reading now and changes every second without a reload.
 | Status card, the first card | The newest reading (`walker_live`) and its age on the database's clock |
 | Weight now, with left and right | The newest reading's `l` and `r`, each no lower than 0, times the display factor |
 | Speed | Distance over the last 5 seconds up to the newest reading, divided by the walking seconds in them. In use and not walking: 0.0. Not in use: a dash |
-| This session (always feet) | `live_feed`'s `session`: the distance since the walker woke, every walk in it (below) |
+| This session (always feet) | `live_feed`'s `session`: the walker's current or latest session, which is a stored walk, the same thing Activity lists (below) |
 | This walk, walking time | The latest row of `walks`, while the walker is in use and that walk had walking within the walk gap (60 s) |
 | Last two minutes: three charts, Distance, Speed, Weight (the order of the metric switch on Trends) | The stored samples of the last 120 seconds. Distance: the distance covered within the window. Speed: its own chart. Weight: total, left and right on one scale from zero |
 | Today so far | Today's minute sums in the walker's time zone: distance, walking seconds, weight sum divided by walking seconds. A link opens Day |
@@ -250,25 +327,55 @@ An old number is never shown as current: the weight card's heading drops the wor
 weight card and the stats row carry "Last known reading" and the time. The charts' time axis always ends at now, so old readings slide off it; after two minutes
 the card says nothing was recorded.
 
-**This session (Steven, 2026-12-29: "also have it show distance in feet of the current session").**
-A session is one stretch of the walker being awake. It starts when the walker last woke or was
-switched on (its `wake` or `boot` event; with no such event, its first reading after its last `sleep`
-event) and ends when it goes to sleep. It can hold several walks and the pauses between them, so it
-is not "This walk", which stays beside it. The database works it out from the stored samples with
-the usual distance rule (`live_feed`, `docs/database.md`); the page only formats it.
+**This session (Steven, 2026-12-29: "also have it show distance in feet of the current session";
+then, asked whether it should use the same session rule as Activity, "Yes, same rule").**
 
+There is one meaning of "session" in the app. **A session is one stored walk**: walking with
+pauses under 60 seconds is one session, a pause of 60 seconds or more ends it, and under 10 seconds
+of walking is not a session (`walk_gap_seconds` and `min_walk_seconds` in `app_config`; the rule is
+in the database, `docs/database.md`). Being awake, waking and going to sleep do not start or end
+one. Until 2026-12-29 the Live page's session was one stretch of the walker being awake, which could
+hold several walks; that meaning is gone.
+
+The database gives the Live page the current or latest session (`live_feed`, migration
+`20261229000011_live_session_rule.sql`); the page only formats it.
+
+| When | Label | Number | Words under it |
+| --- | --- | --- | --- |
+| Walking, or paused for less than the walk gap since the last walking second | This session | Its distance so far, counting up each second | "since 7:11 pm" |
+| The first seconds of a walk, under the minimum length | This session | That walk's own distance from its first second | "under 10 s so far" |
+| The gap has passed | Last session | Its final distance | Its start and its length to the second: "7:11 pm, 3 min 40 s" |
+| Nothing recorded yet | This session | A dash | One line under the stats: "A session is 10 s or more of walking, with pauses under 60 s." |
+
+- **Last session equals Activity.** It is the same stored walk that the Activity day list shows as
+  its last row: the same start, the same distance, the same length, in the same words.
+- **The first ten seconds.** A walk is not stored until it has 10 walking seconds, so strictly it
+  is not a session yet. Showing nothing, or leaving the previous session's number up while someone
+  walks, would be wrong on a live page. So the walk is counted from its first second and marked
+  "under 10 s so far". At 10 seconds it is the stored walk, with the same start and the same
+  distance, so the number never steps back. If the walking stops before 10 seconds and the gap
+  passes, it was not a session, and the page goes back to "Last session" and that session's number.
+- **A walker that goes quiet** (out of Wi-Fi, or asleep) is shown as "Last session" with "Last known
+  reading" under the stats, as every number is. Readings that arrive late join the session they
+  belong to, so a session can still grow or two can become one.
+- **This session and This walk are now the same walk.** "This walk" and "Walking time" stay as they
+  were (the latest stored walk while the walker is in use), so in the first 10 seconds of a walk
+  they are still a dash while "This session" already counts. Whether to keep both is Steven's call.
 - It is always whole feet with a thousands separator ("1,094 ft") and never becomes miles
   (`feetText` in `web/src/lib/live.ts`).
 - The stats are Speed, This session, This walk, Walking time: two by two on a phone, one row when wide.
-- A few words under the number say what it counts: "awake since 6:49 pm". "This walk" has its own:
-  "started 7:11 pm", or "none in progress". (Until 2026-12-29 this was one sentence under the four
-  stats, which wrapped to two lines on a phone and crowded the card.)
-- While the walker is asleep, silent, or the page is cut off, the label is "Last session", the number
-  is the last session's, its words are "6:49 pm to 7:11 pm" (asleep) or "from 6:49 pm", and one short
-  line under the four stats says "Last known reading, 7:11:43 pm." While the numbers are current
-  there is no line under the stats. With no session yet it says "A session is the walker's time awake."
+- While the numbers are old, one short line under the four stats says "Last known reading,
+  7:11:43 pm." While they are current there is no line under the stats.
+- **The site and the database are published separately.** The page reads the two values the new
+  function adds (`walking_seconds`, `counted`). Against a database that does not have the migration
+  yet, `session` still means the time awake and has no length: the page does not show it, and
+  applies the same rule to the latest stored walk, which the older answer also carries
+  (`sessionOf` in `web/src/lib/live.ts`). Only the first 10 seconds of a walk differ: the number
+  stays on the last session until the walk is stored. An older page against the new function keeps
+  working: the keys it reads are unchanged.
 - The Distance chart's own number says what it covers and carries a plus sign, "+28 ft in the last
-  two minutes": what these two minutes added, not the walk's total. On a short walk the two numbers
+  two minutes": what these two minutes added, not the session's total. (The chart has no mark for
+  the session; this number is the only place the two could be confused.) On a short walk the two numbers
   are the same feet, and without the sign they read alike (QA note, 2026-12-29). At zero there is no sign.
 
 **The three charts (Steven, 2026-12-29: "show the three main graphs in realtime").** One card, "Last
@@ -411,6 +518,8 @@ All are in `web/src/config.ts`.
 - Live: one read a second, a reading is current for 5 seconds, the chart covers 2 minutes, speed looks
   back 5 seconds (`livePollSeconds`, `liveFreshSeconds`, `liveWindowSeconds`, `liveSpeedWindowSeconds`).
 
+- Activity: the word "session" (`sessionWord`); that a session is one stored walk and the time of activity is walking time
+  (`web/src/lib/activity.ts`); the chart turning from minutes to hours at two hours (`activityHoursFromMinutes`).
 - Distance leads every view (`defaultMetric`). Dots up to 12 buckets, about 8 to 12 dots tall, one dot a round number.
 - Pounds are shown with one decimal; speed in mph with one decimal; distance in feet under 1,000 ft, then miles;
   one unit down a list, with two decimals for miles.

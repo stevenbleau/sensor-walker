@@ -8,6 +8,7 @@
 //   npm run sim:gui                          the local stack, the saved login's simulated walker
 //   npm run sim:gui -- --url https://<ref>.supabase.co --token-file <path> [--site <the web app's address>]
 //   npm run sim:gui -- --no-open             print the window's address and do not open it
+//   npm run sim:gui -- --url … --no-limit    a hosted project with no time limit (default there: 15 minutes)
 //
 // SIMULATED DATA. It describes no real person. On the local stack `npm run sim:delete` removes it.
 
@@ -35,7 +36,8 @@ try {
 } catch (e) {
   fail(`${e.message}\n\n${GUI_USAGE}`);
 }
-const { target, where, limitMinutes } = options;
+const { target, limitMinutes } = options;
+const where = { ...options.where, noLimit: options.noLimit };
 
 let url, token, wheelSensors, label, distancePerCountMm;
 try {
@@ -52,7 +54,10 @@ const device = new LiveDevice({
   physical: (t) => control.physical(t),
 });
 const line = (t, text) => console.log(`${new Date(t).toISOString().slice(11, 19)}Z  ${text}`);
-const meter = new SessionMeter({ distancePerCountMm, wheelSensors, speedWindowSeconds: guiCfg.speedWindowSeconds });
+const meter = new SessionMeter({
+  distancePerCountMm, wheelSensors, speedWindowSeconds: guiCfg.speedWindowSeconds,
+  walkGapSeconds: definitions.walkGapSeconds, minWalkSeconds: definitions.minWalkSeconds,
+});
 const runner = new LiveRunner({
   device,
   post: ingestPoster(url, token, liveCfg.uploadTimeoutMs),
@@ -94,6 +99,7 @@ console.log(limitMinutes === null
   : `He stops after ${limitMinutes} minute(s), the walker goes to sleep and the uploads stop. The window has a button for more time.`);
 if (where.kind === "hosted") {
   console.log("This is not the local stack: every upload counts against that project's limits (docs/hosted.md, \"What it costs to leave it running\").");
+  if (limitMinutes === null) console.log("With no time limit that is one upload a second while the walker is awake: about 86,400 function calls a day.");
 }
 
 function openWindow(address) {
