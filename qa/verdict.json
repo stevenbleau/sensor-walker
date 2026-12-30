@@ -1,22 +1,27 @@
-{ "phase": "2-m4b", "result": "PASS", "must_fail": [],
+{
+  "phase": "2-m4c",
+  "result": "PASS",
+  "must_fail": [],
   "should_notes": [
-    "Nothing has run on a board. Every-second uploads, the upload task on core 0 and TLS keep-alive are tested only on a laptop with fakes. I could judge the code only by reading: the task shares state with the sampling loop through a mutex and one pending/result slot; samples are touched only by the main loop. Core pinning, stack size, heap use and keep-alive behaviour need Steven's bench run.",
-    "Battery and cost figures are marked calculated, limits are [assumed] and unchecked (no web access). The 0.7 W awake draw is a guess.",
-    "Chosen behaviour to know: a walker that goes quiet while awake shows 'No update for N seconds' with the last reading marked 'Last known reading'. A sleeping walker shows 'Asleep since' with its last reading marked the same way.",
-    "Screens read: live, awake, asleep, stale, gap, never, sim at phone and wide. No overlap or clipping seen; Simulated data label present; Live is first in the nav; Not a medical device footer present.",
-    "Old tests were changed only for the nav (3 to 4 items, Live first); none weakened. No secret, token or Wi-Fi value tracked or in the branch diff (test keys built at run time). sim:live refuses a secret key and a --token option and prints no token. TLS verification unchanged; no setInsecure. Nothing ran against a hosted project. ingest_batch stays service-role only; live_feed runs with the caller's rights and returns null for a walker the caller cannot see."
+    "Distance graph's value ('28 ft in the last two minutes') and 'This walk' can show the same feet in a short walk; labeled, but still near-identical on screen.",
+    "Session start/end times in the stats note are long sentences; wraps to two lines on phone and crowds the stats card.",
+    "Session semantic (one awake stretch, wake to sleep) is the director's reading, not Steven's words: confirm with him.",
+    "A reading up to the freshness limit (5 s) shows 'Updated just now'; counting starts only when stale, as asked.",
+    "No test of the distance line with a one-sensor walker on the web side; covered in the database test only.",
+    "Outside critic (agents critic) not run in this pass; judged from code, tests and screenshots."
   ],
   "checks": [
-    { "check": "m1 database and security", "test": "npm run check:m1 (55 tests)", "result": "pass" },
-    { "check": "m2 simulator", "test": "npm run check:m2 (40 tests)", "result": "pass" },
-    { "check": "m4 firmware", "test": "npm run check:m4 (69 native tests, 3 contract, 10 secrets, 7 database)", "result": "pass" },
-    { "check": "m3 web app", "test": "npm run check:m3 (94 browser tests, unit, db, secrets scan)", "result": "pass" },
-    { "check": "Live: ingest now, walker_live, live_feed, access", "test": "supabase/tests/09_live.test.mjs (older now cannot replace newer; RLS read, no write; live_feed null for another user; no-now uploads unchanged)", "result": "pass" },
-    { "check": "Live: firmware", "test": "test_live_* in test_main.cpp (slow or failed upload loses nothing and backlog drains; interval 300 as the plan; sleep rules; clock from background)", "result": "pass" },
-    { "check": "Live: simulator", "test": "simulator/tests/06_live.test.mjs (12)", "result": "pass" },
-    { "check": "Live: web", "test": "web/tests/e2e/13-live.spec.ts (numbers equal what was sent; stale marked last known; hidden tab stops reads; 390 to 1440) and web/tests/unit/live.test.ts", "result": "pass" },
-    { "check": "npm run check:live", "test": "exit 0 (8 db, 69 firmware, 3 contract, 12 sim, 57 unit, 10 browser)", "result": "pass" },
-    { "check": "Hardware", "test": "Steven's own run", "result": "not done" }
+    {"check": "check:m1 (database, ingest)", "test": "59 node tests", "result": "pass"},
+    {"check": "check:m2 (firmware logic/upload contract)", "test": "40 node tests", "result": "pass"},
+    {"check": "check:m4 (firmware + commands)", "test": "3 + 7 tests", "result": "pass"},
+    {"check": "check:live (db 12, firmware 3, sim 12, web unit 63, browser 14)", "test": "13-live.spec.ts, 10_live_session.test.mjs", "result": "pass"},
+    {"check": "check:m3 (web unit 63, browser 98)", "test": "web/tests", "result": "pass"},
+    {"check": "Three graphs in order Distance, Speed, Weight; distance last value equals ingested sum; gap is a gap", "test": "13-live.spec.ts live test", "result": "pass"},
+    {"check": "Status card once, first, no header status; text and box steady over 5 s with a real uploading simulator", "test": "13-live.spec.ts 'while live, the status card does not change'", "result": "pass"},
+    {"check": "Session distance across two walks and a pause; restarts after sleep+wake; last-known when stale/asleep", "test": "13-live.spec.ts session test; 10_live_session.test.mjs", "result": "pass"},
+    {"check": "live_feed access: no access gets null, anon cannot call, security invoker, grants unchanged", "test": "10_live_session.test.mjs 'a user without access...'", "result": "pass"},
+    {"check": "One-sensor walker distance", "test": "10_live_session.test.mjs wheel sensors test", "result": "pass"}
   ],
-  "critic_model": "none run for this phase; judged by the qa-critic role alone",
-  "date": "2026-12-29" }
+  "critic_model": "none (not run)",
+  "date": "2026-12-29"
+}

@@ -31,6 +31,13 @@ export interface LiveToday {
   distance_mm: number;
 }
 
+/**
+ * One stretch of the walker being awake (docs/database.md): from its latest wake or boot (or its
+ * first reading after the last sleep) to its sleep. It can hold several walks and the pauses
+ * between them. `ended_at` is null until the walker goes to sleep.
+ */
+export interface LiveSession { started_at: string; ended_at: string | null; distance_mm: number }
+
 /** What public.live_feed returns. */
 export interface LiveFeed {
   server_now: string;
@@ -39,6 +46,7 @@ export interface LiveFeed {
   live: LiveRow | null;
   samples: SampleRow[];
   walk: LiveWalk | null;
+  session: LiveSession | null;
   today: LiveToday;
 }
 
@@ -68,6 +76,30 @@ export function agoWords(seconds: number): string {
   if (s < 120) return say(s, "second");
   if (s < 7200) return say(Math.floor(s / 60), "minute");
   return say(Math.floor(s / 3600), "hour");
+}
+
+/**
+ * The session's distance is always in feet: whole feet with a thousands separator ("1,204"),
+ * never switched to miles, so the number only ever counts up while the walker is awake.
+ */
+export function feetText(mm: number, mmPerFoot: number): string {
+  return Math.round(Math.max(0, mm) / mmPerFoot).toLocaleString("en-US");
+}
+
+/**
+ * Whether the session is going on now: the reading is current and the walker has not gone to sleep
+ * since the session started. Otherwise its number is the last session's and is marked as last known.
+ */
+export const sessionInProgress = (session: LiveSession | null, state: LiveState) => !!session && session.ended_at === null && isCurrent(state);
+
+/**
+ * One short line that says what the session number counts, so it is not mistaken for "This walk".
+ * `started` and `ended` are clock times as text.
+ */
+export function sessionLine(session: LiveSession | null, inProgress: boolean, started: string | null, ended: string | null): string {
+  if (!session || !started) return "A session is the walker's time awake, with every walk in it.";
+  if (inProgress) return `This session: every walk since the walker woke at ${started}.`;
+  return ended ? `Last session: every walk from ${started} until the walker slept at ${ended}.` : `Last session: every walk since the walker woke at ${started}.`;
 }
 
 /** Walking time as a running clock: 0:45, 12:05, 1:02:09. */
@@ -132,6 +164,23 @@ export function walkInProgress(walk: LiveWalk | null, live: LiveRow | null, walk
 }
 
 export interface TimePoint { tMs: number; value: number | null }
+
+/**
+ * Distance covered within the window, in millimeters: 0 at the window's left edge, then each
+ * recorded second adds its own distance (the same per-second distance as everywhere else, from
+ * `secondPoints`). It climbs while the wheels count and stays level while they do not. Only
+ * recorded seconds get a point, so a second with no reading stays a gap in the line.
+ */
+export function windowDistanceMm(points: SecondPoint[], fromMs: number): { tMs: number; mm: number }[] {
+  let mm = 0;
+  const out: { tMs: number; mm: number }[] = [];
+  for (const p of points) {
+    if (p.tMs < fromMs) continue;
+    mm += p.distanceMm;
+    out.push({ tMs: p.tMs, mm });
+  }
+  return out;
+}
 
 /**
  * Runs of consecutive seconds that all have a value. A missing second, or a second with no value,

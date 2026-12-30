@@ -165,6 +165,18 @@ database's clock, the `walker_live` row, the samples of the last `p_seconds` (de
 time zone. It runs with the caller's rights, so Row Level Security decides what comes back; for a
 walker the caller cannot see it returns nothing.
 
+`session` in that answer (`20261229000010_live_session.sql`) is the walker's current stretch of being
+awake, or its last one: `started_at`, `ended_at` (null until it sleeps) and `distance_mm`.
+
+- It starts at the walker's latest `wake` or `boot` event since its last `sleep` event. With no such
+  event it starts at the first sample after the last `sleep` event (or the first sample ever).
+- It ends at the `sleep` event. The walker counts as asleep when no sample, `wake` or `boot` is newer
+  than its latest `sleep` event; then `session` is the one that ended there. A `check_in` is not a wake.
+- `distance_mm` is the usual rule over the stored samples from start to end: summed counts divided by
+  the walker's `wheel_sensors`, times its distance per count. It can hold several walks.
+- No session yet (no events and no samples): null. Nothing is stored for it; it is read from `events`
+  and `samples` each time, with the caller's rights. `ingest` and the upload contract did not change.
+
 ## Security
 
 - Row Level Security is on for every table. Table privileges are granted explicitly, never by default.

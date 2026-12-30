@@ -536,18 +536,17 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 }
 
 /* ---------------------------------------------------------------- the Live page
-   The status line: a 10 px dot (accent while a reading is current, an open neutral ring when not)
-   and Label/LG. The weight is the screen's one Metric/LG, with left and right beside each other in
-   Metric/MD. Three stats in one row at every width. Two charts share the card: weight, then speed. */
+   The status card is first: a 10 px dot (accent while a reading is current, an open neutral ring
+   when not) and Label/LG, then one sentence. The weight is the screen's one Metric/LG, with left and
+   right beside each other in Metric/MD. Four stats, laid out like the four on Trends. Three charts share
+   the card: distance, speed, weight. Stacked under 768; from 768 distance and speed side by side
+   with weight across under them; from 1280 three across. */
 .live-status { gap: var(--space-1); }
 .live-state { display: flex; align-items: center; gap: var(--space-2); font: var(--type-label-lg); }
 .live-dot { width: 10px; height: 10px; border-radius: var(--radius-full); flex-shrink: 0; }
 .live-dot-on { background: var(--color-accent); }
 .live-dot-off { border: 1.5px solid var(--color-text-muted); }
 .live-sides { margin-top: var(--space-3); }
-.live-reading > .live-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.live-reading > .live-stats .stat:nth-child(n) { border-top: 0; border-left: var(--size-rule) solid var(--color-divider); }
-.live-reading > .live-stats .stat:first-child { border-left: 0; }
 .live-stats .stats-note { text-align: center; }
 .live-line-left { stroke: var(--color-text); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 circle.live-lone { fill: currentColor; stroke-dasharray: none; }
@@ -561,8 +560,17 @@ circle.chart-compare.live-lone { fill: var(--color-neutral-400); }
 .live-today-list > div { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
 .live-today-list dt { font: var(--type-body-small); color: var(--color-text-muted); }
 .live-today-list dd { margin: 0; font: var(--type-label-base); font-variant-numeric: tabular-nums; }
+/* Every number on the page changes once a second: figures of one width, so nothing beside them
+   moves. Set on each element, after the rules above, because the `font` shorthand resets it. */
+.live, .live * { font-variant-numeric: tabular-nums; }
+.live-chart .readout { font-variant-numeric: tabular-nums; }
 
+@media (min-width: 768px) {
+  .live-visuals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .live-visuals > .visual:last-child { grid-column: 1 / -1; }
+}
 @media (min-width: 1280px) {
   .live-reading > .chart-card { grid-column: 1 / -1; }
-  .live-visuals { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .live-visuals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .live-visuals > .visual:last-child { grid-column: auto; }
 }

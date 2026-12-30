@@ -1,6 +1,8 @@
 // The Live page (Steven, 2026-12-29): what the walker is reading right now, a second at a time.
 // The page asks the database once a second while the tab is in view (docs/web.md says why this and
 // not a push channel), stops when the tab is hidden and reads everything again when it comes back.
+// The status card is first. "This session" is the distance since the walker woke, always in feet. Three charts cover the last two minutes: distance, speed, weight (the
+// order of the metric switch on Trends).
 // Ages come from the database's clock, never this device's. A reading is shown as current only
 // while it is a few seconds old; after that every number is marked as the last known reading.
 // Nothing here says what a number means: no advice, no judgment.
@@ -13,9 +15,9 @@ import { config } from "../config";
 import { useApp } from "../context";
 import { fetchLiveFeed } from "../data/queries";
 import { secondPoints, type SampleRow } from "../lib/aggregate";
-import { DASH, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
+import { DASH, distanceIn, distanceTextIn, distanceUnitFor, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, isCurrent, liveState, mergeSamples, trailingSpeedMmPerS, walkInProgress,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, sessionInProgress, sessionLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
   type LiveFeed, type LiveState,
 } from "../lib/live";
 
@@ -135,6 +137,12 @@ export function LivePage() {
   const walk = walkInProgress(feed.walk, live, feed.walk_gap_seconds);
   const walkDistance = fmtDistance(walk ? walk.distance_mm : null);
 
+  // ---- the session: the walker's time awake, every walk in it. Always in feet.
+  const session = feed.session ?? null;
+  const sessionNow = sessionInProgress(session, state);
+  const clock = (iso: string) => fmtWhen(Date.parse(iso), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday");
+  const sessionNote = sessionLine(session, sessionNow, session ? clock(session.started_at) : null, session?.ended_at ? clock(session.ended_at) : null);
+
   // ---- the last two minutes
   const fromMs = serverNowMs - config.liveWindowSeconds * 1000;
   const weightSeries: LiveSeries[] = [
@@ -145,7 +153,14 @@ export function LivePage() {
   const speedSeries: LiveSeries[] = [
     { key: "speed", label: "Speed", className: "chart-series", points: points.map((p, i) => ({ tMs: p.tMs, value: speeds[i] === null ? null : mmPerSToMph(speeds[i] as number) })) },
   ];
-  const inWindow = points.filter((p) => p.tMs >= fromMs).length;
+  // Distance covered within the window: from 0 at its left edge, one unit for the whole chart.
+  const covered = windowDistanceMm(points, fromMs);
+  const coveredMm = covered.length ? covered[covered.length - 1].mm : 0;
+  const distanceUnit = distanceUnitFor(coveredMm);
+  const distanceSeries: LiveSeries[] = [
+    { key: "distance", label: "Distance", className: "chart-series", points: covered.map((p) => ({ tMs: p.tMs, value: distanceIn(p.mm, distanceUnit) })) },
+  ];
+  const inWindow = covered.length;
 
   // ---- today (sums first, divide last)
   const t = feed.today;
@@ -162,8 +177,9 @@ export function LivePage() {
     unreachable: "This page is not getting updates",
   };
   const note: Record<LiveState, string> = {
-    live: `Updated ${agoWords(ageSeconds)} ago. The walker sends a reading every second while it is awake.`,
-    awake: `Updated ${agoWords(ageSeconds)} ago. Nothing is recorded until the walker is in use.`,
+    // A fresh reading's age is not counted: "0 seconds", "1 second" changed the sentence every second.
+    live: "Updated just now. The walker sends a reading every second while it is awake.",
+    awake: "Updated just now. Nothing is recorded until the walker is in use.",
     asleep: "The walker sleeps when it has not been used for a while and wakes when it is used.",
     stale: "The walker may be out of Wi-Fi range or out of power. Readings it takes meanwhile are kept on the walker and arrive when it reconnects.",
     never: feed.last_seen_at
@@ -203,11 +219,16 @@ export function LivePage() {
 
         <div className="stats live-stats" data-testid="live-stats">
           <Stat label="Speed" value={fmtSpeed(speed)} unit={speed === null ? undefined : "mph"} testId="live-speed" raw={speed === null ? null : mmPerSToMph(speed)} />
+          <Stat
+            label={session && !sessionNow ? "Last session" : "This session"} value={session ? feetText(session.distance_mm, config.mmPerFoot) : DASH}
+            unit={session ? "ft" : undefined} testId="live-session-distance" raw={session ? session.distance_mm : null}
+          />
           <Stat label="This walk" value={walkDistance.value} unit={walkDistance.unit || undefined} testId="live-walk-distance" raw={walk ? walk.distance_mm : null} />
           <Stat label="Walking time" value={walk ? clockText(walk.walking_seconds) : DASH} testId="live-walk-time" raw={walk ? walk.walking_seconds : null} />
           <p className="stats-note" data-testid="live-stats-note">
             {!current && lastKnown ? `${lastKnown}. ` : ""}
             {walk ? `This walk started at ${fmtTime(Date.parse(walk.started_at), zone)}.` : live ? "No walk in progress." : "No reading yet."}
+            {" "}<span data-testid="live-session-note">{sessionNote}</span>
           </p>
         </div>
 
@@ -217,7 +238,27 @@ export function LivePage() {
             <p className="footnote" data-testid="live-chart-empty">No readings were recorded in the last two minutes. The chart fills in while the walker is in use.</p>
           ) : (
             <div className="visuals live-visuals">
-              <div className="visual">
+              <div className="visual" data-testid="live-visual-distance">
+                <div className="visual-head">
+                  <span>Distance</span>
+                  <span><span data-testid="live-distance-now" data-value={coveredMm}>{distanceTextIn(coveredMm, distanceUnit)}</span> in the last two minutes</span>
+                </div>
+                <LiveChart
+                  series={distanceSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={distanceIn(config.liveChartMinFt * config.mmPerFoot, distanceUnit)}
+                  unit={distanceUnit} decimals={distanceUnit === "ft" ? 0 : 2}
+                  timeText={(ms) => timeWithSeconds(ms, zone)} testId="live-distance-chart"
+                  ariaLabel={`Distance covered over the last two minutes, in ${distanceUnit === "ft" ? "feet" : "miles"}, from zero at the left edge: ${distanceTextIn(coveredMm, distanceUnit)}. Seconds with no reading are left open.`}
+                />
+              </div>
+              <div className="visual" data-testid="live-visual-speed">
+                <div className="visual-head"><span>Speed</span><span>mph</span></div>
+                <LiveChart
+                  series={speedSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={config.liveChartMinMph} unit="mph" decimals={config.speedDecimals}
+                  timeText={(ms) => timeWithSeconds(ms, zone)} testId="live-speed-chart"
+                  ariaLabel="Walking speed over the last two minutes, in miles per hour. Seconds with no walking are left open."
+                />
+              </div>
+              <div className="visual" data-testid="live-visual-weight">
                 <div className="visual-head"><span>Weight</span><span>lb</span></div>
                 <LiveChart
                   series={weightSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={config.liveChartMinLb} unit="lb" decimals={config.weightDecimals}
@@ -226,17 +267,9 @@ export function LivePage() {
                 />
                 <Legend items={[{ swatch: "series", label: "Total" }, { swatch: "ink", label: "Left" }, { swatch: "compare-dashed", label: "Right" }]} />
               </div>
-              <div className="visual">
-                <div className="visual-head"><span>Speed</span><span>mph</span></div>
-                <LiveChart
-                  series={speedSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={config.liveChartMinMph} unit="mph" decimals={config.speedDecimals}
-                  timeText={(ms) => timeWithSeconds(ms, zone)} testId="live-speed-chart"
-                  ariaLabel="Walking speed over the last two minutes, in miles per hour. Seconds with no walking are left open."
-                />
-              </div>
             </div>
           )}
-          <p className="footnote">Seconds with no reading are left open. Speed is drawn only for seconds of walking.</p>
+          <p className="footnote">Seconds with no reading are left open. Distance counts up from the left edge of the chart. Speed is drawn only for seconds of walking.</p>
         </Card>
       </div>
 
