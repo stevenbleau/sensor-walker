@@ -17,7 +17,7 @@ import { fetchLiveFeed } from "../data/queries";
 import { secondPoints, type SampleRow } from "../lib/aggregate";
 import { DASH, distanceIn, distanceTextIn, distanceUnitFor, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, sessionInProgress, sessionLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, SESSION_MEANING, sessionInProgress, sessionNote as sessionNoteText, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
   type LiveFeed, type LiveState,
 } from "../lib/live";
 
@@ -141,7 +141,7 @@ export function LivePage() {
   const session = feed.session ?? null;
   const sessionNow = sessionInProgress(session, state);
   const clock = (iso: string) => fmtWhen(Date.parse(iso), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday");
-  const sessionNote = sessionLine(session, sessionNow, session ? clock(session.started_at) : null, session?.ended_at ? clock(session.ended_at) : null);
+  const sessionNote = sessionNoteText(session, sessionNow, session ? clock(session.started_at) : null, session?.ended_at ? clock(session.ended_at) : null);
 
   // ---- the last two minutes
   const fromMs = serverNowMs - config.liveWindowSeconds * 1000;
@@ -222,14 +222,17 @@ export function LivePage() {
           <Stat
             label={session && !sessionNow ? "Last session" : "This session"} value={session ? feetText(session.distance_mm, config.mmPerFoot) : DASH}
             unit={session ? "ft" : undefined} testId="live-session-distance" raw={session ? session.distance_mm : null}
+            note={sessionNote ?? undefined} noteTestId="live-session-note"
           />
-          <Stat label="This walk" value={walkDistance.value} unit={walkDistance.unit || undefined} testId="live-walk-distance" raw={walk ? walk.distance_mm : null} />
+          <Stat
+            label="This walk" value={walkDistance.value} unit={walkDistance.unit || undefined} testId="live-walk-distance" raw={walk ? walk.distance_mm : null}
+            note={walk ? `started ${fmtTime(Date.parse(walk.started_at), zone)}` : live ? "none in progress" : undefined} noteTestId="live-walk-note"
+          />
           <Stat label="Walking time" value={walk ? clockText(walk.walking_seconds) : DASH} testId="live-walk-time" raw={walk ? walk.walking_seconds : null} />
-          <p className="stats-note" data-testid="live-stats-note">
-            {!current && lastKnown ? `${lastKnown}. ` : ""}
-            {walk ? `This walk started at ${fmtTime(Date.parse(walk.started_at), zone)}.` : live ? "No walk in progress." : "No reading yet."}
-            {" "}<span data-testid="live-session-note">{sessionNote}</span>
-          </p>
+          {/* One short line, and only when there is something to say: the numbers are old, or there is no session yet. */}
+          {(!current && lastKnown) || !session ? (
+            <p className="stats-note" data-testid="live-stats-note">{!current && lastKnown ? `${lastKnown}.` : SESSION_MEANING}</p>
+          ) : null}
         </div>
 
         <Card className="chart-card live-charts" testId="live-chart-card">
@@ -241,7 +244,8 @@ export function LivePage() {
               <div className="visual" data-testid="live-visual-distance">
                 <div className="visual-head">
                   <span>Distance</span>
-                  <span><span data-testid="live-distance-now" data-value={coveredMm}>{distanceTextIn(coveredMm, distanceUnit)}</span> in the last two minutes</span>
+                  {/* A plus sign and the window, so it reads as what these two minutes added, not as the walk's total. */}
+                  <span>{coveredMm > 0 ? "+" : ""}<span data-testid="live-distance-now" data-value={coveredMm}>{distanceTextIn(coveredMm, distanceUnit)}</span> in the last two minutes</span>
                 </div>
                 <LiveChart
                   series={distanceSeries} fromMs={fromMs} toMs={serverNowMs} atLeast={distanceIn(config.liveChartMinFt * config.mmPerFoot, distanceUnit)}

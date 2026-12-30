@@ -179,6 +179,26 @@ speed appear when the card is at least 620 px wide. For Speed and Weight it is w
   `web/src/config.ts`; 1 gives the plain per-second speed. Distance on Latest is one bar for each minute
   of the walk (the same rows as its table), because a per-second total is just the speed again.
 
+## Sign-in messages
+
+| Supabase answers | The page says |
+| --- | --- |
+| 400, code `invalid_credentials` (or 400 with no code) | "That email and password do not match an account." |
+| 400, code `email_not_confirmed` | "This account's email is not confirmed yet. The walker's owner can confirm it in Supabase." |
+| Anything else, or no answer | "Sign-in did not work. Check the connection and try again." |
+
+The codes are the ones in the installed `@supabase/auth-js` (2.109). The rule is `signInMessage` in
+`web/src/lib/signin.ts`.
+
+## Published on GitHub Pages (milestone 8)
+
+The site's address is `https://stevenbleau.github.io/sensor-walker/`: a subpath, not the root of a
+domain. The build uses relative paths (`base: "./"` in `web/vite.config.ts`) and hash routes, and the
+page names its own icon (`web/public/icon.svg`) so no browser asks for `/favicon.ico` at the root of
+`github.io`. `web/tests/pages/01-subpath.spec.ts` serves the build under `/sensor-walker/` and reads
+the server's own list of requests: every file and font found, nothing asked outside the subpath,
+every hash route still there after a reload. How it is published: `README.md`.
+
 ## The Live page (Steven, 2026-12-29)
 
 `#/live` is the main page: sign-in lands there, any address the app does not know goes there, and it
@@ -240,12 +260,16 @@ the usual distance rule (`live_feed`, `docs/database.md`); the page only formats
 - It is always whole feet with a thousands separator ("1,094 ft") and never becomes miles
   (`feetText` in `web/src/lib/live.ts`).
 - The stats are Speed, This session, This walk, Walking time: two by two on a phone, one row when wide.
-- Under them one line says what it counts: "This session: every walk since the walker woke at 5:22 pm."
+- A few words under the number say what it counts: "awake since 6:49 pm". "This walk" has its own:
+  "started 7:11 pm", or "none in progress". (Until 2026-12-29 this was one sentence under the four
+  stats, which wrapped to two lines on a phone and crowded the card.)
 - While the walker is asleep, silent, or the page is cut off, the label is "Last session", the number
-  is the last session's, and the line starts "Last known reading, …" like the other numbers. Asleep:
-  "Last session: every walk from 5:22 pm until the walker slept at 5:44 pm."
-- The Distance chart's own number now says what it covers, "28 ft in the last two minutes", so the
-  two are not mixed up.
+  is the last session's, its words are "6:49 pm to 7:11 pm" (asleep) or "from 6:49 pm", and one short
+  line under the four stats says "Last known reading, 7:11:43 pm." While the numbers are current
+  there is no line under the stats. With no session yet it says "A session is the walker's time awake."
+- The Distance chart's own number says what it covers and carries a plus sign, "+28 ft in the last
+  two minutes": what these two minutes added, not the walk's total. On a short walk the two numbers
+  are the same feet, and without the sign they read alike (QA note, 2026-12-29). At zero there is no sign.
 
 **The three charts (Steven, 2026-12-29: "show the three main graphs in realtime").** One card, "Last
 two minutes", holds Distance, Speed and Weight in that order, each with the same axis from two
@@ -256,7 +280,7 @@ minutes ago to now, redrawn every second.
   is in use and not rolling. A second's distance is the one used everywhere else (`secondPoints` in
   `web/src/lib/aggregate.ts`: the two wheels' counts added, divided by the walker's `wheel_sensors`,
   times its distance per count); the sum is `windowDistanceMm` in `web/src/lib/live.ts`. The number
-  at "now" is written at the top right of the chart ("107 ft in the last two minutes"), so it can be read without touching.
+  at "now" is written at the top right of the chart ("+107 ft in the last two minutes"), so it can be read without touching.
   As the window moves on, walking that is now more than two minutes old leaves the sum, so the whole
   line steps down by that much: the chart always says "in these two minutes". It is in feet; the
   unit comes from the app's usual rule (miles from 1,000 ft), which two minutes of walking does not
@@ -407,5 +431,5 @@ All are in `web/src/config.ts`.
 - Height-change markers on charts are coded but the simulated year has no height change, so they are
   not covered by a browser test.
 - Left and right load are shown on the Live page only. The other pages show the total (plan section 8).
-- Deployment to GitHub Pages (milestone 8). No analytics, no third-party requests: the font is bundled.
+- No analytics, no third-party requests: the font is bundled.
 - Per-second detail exists only for the last 90 days (retention), so Latest is the only per-second view.

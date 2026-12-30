@@ -93,14 +93,18 @@ export function feetText(mm: number, mmPerFoot: number): string {
 export const sessionInProgress = (session: LiveSession | null, state: LiveState) => !!session && session.ended_at === null && isCurrent(state);
 
 /**
- * One short line that says what the session number counts, so it is not mistaken for "This walk".
- * `started` and `ended` are clock times as text.
+ * A few words under the session number that say what it counts, so it is not mistaken for "This walk":
+ * the walker's time awake. `started` and `ended` are clock times as text. Short enough for a stat
+ * tile on a phone.
  */
-export function sessionLine(session: LiveSession | null, inProgress: boolean, started: string | null, ended: string | null): string {
-  if (!session || !started) return "A session is the walker's time awake, with every walk in it.";
-  if (inProgress) return `This session: every walk since the walker woke at ${started}.`;
-  return ended ? `Last session: every walk from ${started} until the walker slept at ${ended}.` : `Last session: every walk since the walker woke at ${started}.`;
+export function sessionNote(session: LiveSession | null, inProgress: boolean, started: string | null, ended: string | null): string | null {
+  if (!session || !started) return null;
+  if (inProgress) return `awake since ${started}`;
+  return ended ? `${started} to ${ended}` : `from ${started}`;
 }
+
+/** Said once under the stats when there is no session to show. */
+export const SESSION_MEANING = "A session is the walker's time awake.";
 
 /** Walking time as a running clock: 0:45, 12:05, 1:02:09. */
 export function clockText(seconds: number): string {
