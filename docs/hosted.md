@@ -3,11 +3,32 @@
 A real board cannot reach the Supabase stack on your laptop: the firmware only uploads over HTTPS
 with a verified certificate. For the bench test you need a hosted project.
 
-**These steps were written, not run.** No hosted project existed when they were written. Every command
-was checked against the installed Supabase CLI's own help (version 3.8.0), nothing more. You create
-the project and run every step yourself.
+**The project this prototype uses was set up on 2026-12-29** (by the director, with Steven's
+account): all 10 migrations pushed, `ingest` deployed, one user, sign-ups off, one simulated walker.
+The engineer did not run these steps: every command below was checked against the installed Supabase
+CLI's own help (version 3.8.0, `npm run supabase:hosted -- <command> --help`), and the three rules
+under the next heading are what the director found when running them. No real board has uploaded
+to the project yet.
 
 Your local stack and its simulated data are not touched by any of this.
+
+## Hosted commands go through `npm run supabase:hosted`
+
+`npm run supabase -- <args>` is for the local stack. `npm run supabase:hosted -- <args>` is the same
+wrapper with its working folder set to `~/.cache/sensor-walker/supabase-hosted`
+(`scripts/supabase-hosted.mjs`). The link to the hosted project is saved in that folder, so it never
+sits in the folder the local stack and its test runs share (`~/.cache/sensor-walker/supabase-workdir`).
+The folder's copy of `supabase/` is refreshed from the repository before each command.
+
+It refuses `start`, `stop`, `status` and `db reset`: those are for the local stack, and a reset
+must never reach the hosted database. To use another folder, set `SENSOR_WALKER_HOSTED_DIR`.
+
+What the first version of this page had wrong for CLI 3.8.0:
+
+- **Database commands are local by default.** `db push` and `migration list` act on the local
+  database unless you add `--remote` (the linked project).
+- **A change to a hosted project needs a yes.** Answer the prompt, or pass `--yes`. The CLI accepts
+  that only as the flag or as `SUPABASE_YES` exported in your shell.
 
 ## 1. Create the project
 
@@ -15,30 +36,42 @@ In the Supabase dashboard: New project. Pick a region near you and a database pa
 password in your password manager. Note the **project ref**: the 20 letters in the project's address,
 `https://<project-ref>.supabase.co`.
 
-## 2. Link the repository to it
+Then turn sign-ups off: Authentication, Sign In / Providers, "Allow new users to sign up" off
+`[assumed: the dashboard's wording may differ]`. The app has no sign-up page; this closes the API too.
+
+## 2. Link the hosted folder to it
 
 ```
-npm run supabase -- login
-npm run supabase -- link --project-ref <project-ref>
+npm run supabase:hosted -- login
+npm run supabase:hosted -- link --project-ref <project-ref>
 ```
 
-`login` opens the browser. `link` asks for the database password.
+`login` opens the browser. With the CLI logged in, `link` asks for no database password, and neither
+do the commands below.
 
 ## 3. Push the migrations
 
 ```
-npm run supabase -- db push
+npm run supabase:hosted -- db push --remote --dry-run
+npm run supabase:hosted -- db push --remote
 ```
 
-It lists the migrations in `supabase/migrations/` and asks before applying them. Afterwards the
-hosted database has every table, with Row Level Security on.
+The first prints the migrations from `supabase/migrations/` that would be applied and changes
+nothing. The second applies them after you answer yes (or add `--yes`). **Without `--remote` the
+command acts on the local database.** Afterwards the hosted database has every table, with Row Level
+Security on. To see what the hosted database has:
+
+```
+npm run supabase:hosted -- migration list --remote
+```
 
 ## 4. Deploy `ingest`
 
 ```
-npm run supabase -- functions deploy ingest --no-verify-jwt
+npm run supabase:hosted -- functions deploy ingest --no-verify-jwt
 ```
 
+`functions deploy` is remote only: it uses the linked project and asks for a yes (or `--yes`).
 `--no-verify-jwt` matters: the walker sends its own token, not a Supabase login, and `ingest` checks
 that token itself. `supabase/config.jsonc` already says `verify_jwt: false` for `ingest`; the flag makes
 sure of it. Check it once:
@@ -83,6 +116,10 @@ The publishable key starts `sb_publishable_` (older projects: `anon`). This one 
 
 There is no sign-up page. In the dashboard: Authentication, Users, Add user. Enter your email and a
 password, and tick "Auto Confirm User".
+
+If the box was not ticked, the web app's sign-in page says "This account's email is not confirmed
+yet. The walker's owner can confirm it in Supabase." Confirm the user in the dashboard
+(Authentication, Users), or delete it and add it again with the box ticked.
 
 ## 7. Add the walker
 
@@ -133,22 +170,38 @@ It serves the web app on http://localhost:5174 using `web/.env.hosted.local`. (`
 stays on port 5173 and the local stack.) Sign in with the user from step 6. The app opens on the
 Live page, which reads once a second while its tab is in view (`docs/web.md`).
 
-Putting the web app on a public address is milestone 8, not this.
+## 9. The web app on a public address
+
+GitHub Pages serves the built web app; the data stays in this Supabase project. The steps are in
+`README.md`, "How the site is published": `npm run pages:vars` copies the two values of
+`web/.env.hosted.local` into the repository's variables, and the workflow builds and publishes.
 
 ## Checking the certificate
 
 The firmware trusts six root certificates (`firmware/src/hal/roots.h`): Google Trust Services R1 and
-R4, ISRG Root X1 and X2 (Let's Encrypt), and the two SSL.com 2022 TLS roots. Which root a hosted
-project really presents could not be checked **[assumed: one of these six]**. To see it:
+R4, ISRG Root X1 and X2 (Let's Encrypt), and the two SSL.com 2022 TLS roots.
+
+**Checked by the director from this Mac on 2026-12-29:** the hosted project's chain is
+`supabase.co` ← Google Trust Services WE6 ← GTS Root R4 (cross-signed by GlobalSign). GTS Root R4 is
+one of the six bundled roots, so the chain should verify on the board.
+
+**Still unproven on a board.** Nobody has seen the ESP32 complete this TLS handshake. Two things a
+Mac cannot show: that the board's TLS library builds its chain to the bundled GTS Root R4 and not to
+the GlobalSign cross-signature (which is not bundled), and that it handles this chain's elliptic
+curve keys `[assumed: it does]`. A certificate authority can also change its chain at any time.
+
+To look again:
 
 ```
 openssl s_client -connect <project-ref>.supabase.co:443 -servername <project-ref>.supabase.co -showcerts </dev/null 2>/dev/null | grep -E "s:|i:"
 ```
 
-The last `i:` line names the root. If it is none of the six, uploads will fail with a certificate
-error in the serial output: tell the engineer which root it is.
+The last `i:` line names the issuer at the top of what the server sends. If uploads fail with a
+certificate error in the serial output (`upload failed (http, status -1)` or another negative
+number), run this and tell the engineer what it prints.
 
 ## What is not set up here
 
 - Removing old per-second samples on a schedule (the retention job) on the hosted project.
-- A public web address (milestone 8).
+- Anything automatic on GitHub that touches this project: the Pages workflow only builds and
+  publishes static files.

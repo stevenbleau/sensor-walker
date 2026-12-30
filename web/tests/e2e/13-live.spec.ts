@@ -296,6 +296,17 @@ test("live: the numbers are what was sent, the chart advances, a gap stays open,
   await shot(page, "stale");
 });
 
+/** QA note, 2026-12-29: the note under the four stats wrapped to two lines at 390. It, and each stat's own few words, sit on one line. */
+async function oneLine(page: Page, testId: string) {
+  const el = page.getByTestId(testId);
+  await expect(el).toBeVisible();
+  const { height, line } = await el.evaluate((e) => {
+    const cs = getComputedStyle(e);
+    return { height: e.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), line: parseFloat(cs.lineHeight) };
+  });
+  expect(height, `${testId} takes more than one line at ${page.viewportSize()!.width}`).toBeLessThanOrEqual(line + 0.5);
+}
+
 const sessionStat = (page: Page) => page.getByTestId("live-session-distance").locator("xpath=ancestor::div[contains(@class,'stat')][1]");
 
 test("this session: feet since the walker woke, across two walks and a pause; last known when silent or asleep; from zero after a wake", async ({ page }) => {
@@ -319,16 +330,21 @@ test("this session: feet since the walker woke, across two walks and a pause; la
   await expect(status(page)).toHaveText("Live");
   await expect.poll(() => num(page, "live-session-distance")).toBe(sent * MM_PER_SECOND);
   await expect(page.getByTestId("live-session-distance")).toHaveText("1,091");
-  await expect(sessionStat(page)).toHaveText("This session1,091ft");
+  await expect(sessionStat(page)).toHaveText(/^This session1,091ftawake since /);
   // It is not the walk: the walk in progress is the second one, 23 seconds = 7,475 mm = 25 ft.
   expect(await num(page, "live-walk-distance")).toBe((sent - 1000) * MM_PER_SECOND);
   await expect(page.getByTestId("live-walk-distance").locator("xpath=..")).toHaveText("25ft");
   // And it is not the chart's number, which says what it covers.
   await expect(page.getByTestId("live-distance-now")).toHaveText("25 ft");
-  await expect(page.getByTestId("live-distance-now").locator("xpath=..")).toHaveText("25 ft in the last two minutes");
-  // One line says what a session is, with the time it started.
-  await expect(page.getByTestId("live-session-note")).toHaveText(/^This session: every walk since the walker woke at \d{1,2}:\d{2} (am|pm)\.$/);
-  await expect(page.getByTestId("live-stats-note")).not.toContainText("Last known reading");
+  await expect(page.getByTestId("live-distance-now").locator("xpath=..")).toHaveText("+25 ft in the last two minutes");
+  // A few words under each say what it counts: the session is the time awake, the walk has its own start.
+  await expect(page.getByTestId("live-session-note")).toHaveText(/^awake since \d{1,2}:\d{2} (am|pm)$/);
+  await expect(page.getByTestId("live-walk-note")).toHaveText(/^started \d{1,2}:\d{2} (am|pm)$/);
+  expect(await page.getByTestId("live-session-note").innerText()).not.toBe((await page.getByTestId("live-walk-note").innerText()).replace("started", "awake since"));
+  // While the numbers are current there is no line under the four stats at all.
+  await expect(page.getByTestId("live-stats-note")).toHaveCount(0);
+  await oneLine(page, "live-session-note");
+  await oneLine(page, "live-walk-note");
   // It sits with the other numbers: Speed, This session, This walk, Walking time.
   expect(await page.locator("[data-testid=live-stats] .stat-label").allInnerTexts()).toEqual(["Speed", "This session", "This walk", "Walking time"]);
   await plainWording(page, "session");
@@ -342,17 +358,19 @@ test("this session: feet since the walker woke, across two walks and a pause; la
 
   // The feed stops (the walker is silent): the number stays, marked as last known, not as current.
   await expect(status(page)).toHaveAttribute("data-state", "stale", { timeout: 15_000 });
-  await expect(sessionStat(page)).toHaveText("Last session1,094ft");
+  await expect(sessionStat(page)).toHaveText(/^Last session1,094ft/);
   await expect(page.getByTestId("live-stats-note")).toContainText(/Last known reading, \d{1,2}:\d{2}:\d{2} (am|pm)\./);
-  await expect(page.getByTestId("live-session-note")).toHaveText(/^Last session: every walk since the walker woke at /);
+  await expect(page.getByTestId("live-session-note")).toHaveText(/^from \d{1,2}:\d{2} (am|pm)$/);
+  await oneLine(page, "live-stats-note");
   await expect(page.locator("[data-testid=live-stats]")).not.toContainText("This session");
 
   // The walker goes to sleep, as a device does: a sleep event and a last reading that says so.
   const slept = Date.now();
   await upload(rig.token, [], reading(slept, "sleeping"), [{ t: iso(slept), type: "sleep", data: {} }]);
   await expect(status(page)).toHaveAttribute("data-state", "asleep");
-  await expect(sessionStat(page)).toHaveText("Last session1,094ft");
-  await expect(page.getByTestId("live-session-note")).toHaveText(/^Last session: every walk from \d{1,2}:\d{2} (am|pm) until the walker slept at \d{1,2}:\d{2} (am|pm)\.$/);
+  await expect(sessionStat(page)).toHaveText(/^Last session1,094ft/);
+  await expect(page.getByTestId("live-session-note")).toHaveText(/^\d{1,2}:\d{2} (am|pm) to \d{1,2}:\d{2} (am|pm)$/);
+  await oneLine(page, "live-stats-note");
   await expect(page.getByTestId("live-stats-note")).toContainText("Last known reading");
   await plainWording(page, "session asleep");
   await shot(page, "session-asleep");
@@ -365,7 +383,7 @@ test("this session: feet since the walker woke, across two walks and a pause; la
   const again = await feed(rig.token, 3, "walking");
   await expect(status(page)).toHaveText("Live");
   await expect.poll(() => num(page, "live-session-distance")).toBe(again * MM_PER_SECOND);
-  await expect(sessionStat(page)).toHaveText("This session3ft");
+  await expect(sessionStat(page)).toHaveText(/^This session3ftawake since /);
 });
 
 test("awake and not in use, asleep since a time, awake again: each is told apart, and `now` alone records nothing", async ({ page }) => {

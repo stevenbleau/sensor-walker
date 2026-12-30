@@ -87,7 +87,7 @@ runs every milestone 3 test. About 2 minutes, of which the browser tests are abo
 simulated year loaded, so `npm run web:dev` works straight afterwards (`docs/web.md`).
 
 Order matters: `npm run check:m2` ends by deleting all simulated data and `npm run check:m4` resets the
-database. Run `check:m1`, `check:m2`, `check:m4`, `check:live`, then `check:m3` last (or `npm run sim:year` afterwards).
+database. Run `check:m1`, `check:m2`, `check:m4`, `check:live`, `check:pages`, then `check:m3` last (or `npm run sim:year` afterwards).
 
 The browser tests run the built app in Chromium (Playwright), served under `/sensor-walker/` the way
 GitHub Pages would serve it, with the browser's clock set to Tokyo time so that any use of the
@@ -298,6 +298,48 @@ No hardware test is among these. The firmware's upload task only compiles (`docs
 | `npm run test:live:firmware` | Firmware unit tests, compiles and contract test |
 | `npm run test:live:sim` | The `sim:live` and `walker:add` tests. Deletes all simulated data: load the year again afterwards |
 | `npm run test:live:web` | Web unit tests, the secrets check and the Live browser tests (needs the year loaded and the app built) |
+
+## Milestone 8: the web app on GitHub Pages (2026-12-29)
+
+```
+npm run check:pages
+```
+
+It starts the local stack if needed, wipes the local database and reapplies every migration, loads
+the simulated year, builds the web app, then runs: the workflow and guard tests, the `pages:vars`
+and `supabase:hosted` tests, the sign-in and bundle check unit tests, the bundle secrets check on
+the build, and the subpath and sign-in browser tests at 390 and 1440. About 1 minute. It leaves the
+simulated year loaded.
+
+**Nothing in it touches GitHub or the hosted Supabase project.** `gh` and the Supabase CLI are
+replaced by stand-ins that only write down how they were called. The workflow has not run on GitHub:
+that needs the push to `main`, which the director does.
+
+| Asked for | Test |
+| --- | --- |
+| The workflow file parses; it runs on a push to `main` that touches the web app or the workflow, and by hand | `scripts/tests/pages-workflow.test.mjs` ("the workflow parses…") |
+| Least permissions (`contents: read`, `pages: write`, `id-token: write`), one deployment at a time, a build job and a deploy job and nothing else, official actions only, no command but the guard, `npm ci`, the build and the bundle check | same file ("least permissions…", "order…") |
+| The two settings come from repository variables, never secrets | same file ("the two settings…") |
+| The guard stops the build when a variable is missing, the address is not `https://`, or the key is a secret key (`sb_secret_…`, or a legacy key whose role is not `anon`); it never prints a value | same file, the five "guard step…" tests. They take the guard step's command from the workflow and run it with good and bad values |
+| The bundle check runs on the built files and fails on a planted secret key | same file ("bundle check step, run for real…"); `web/tests/unit/secrets.test.ts`; `npm run web:secrets` on the real build |
+| `npm run pages:vars`: reads the hosted settings file, refuses a secret key the same way, sets the two variables with `gh`, each value on standard input, prints only names and the repository; `--repo`, default from `origin`; stops when `gh` fails | `scripts/tests/pages-vars.test.mjs` (six tests, stand-in `gh` on the PATH) |
+| `npm run supabase:hosted` runs the CLI in `~/.cache/sensor-walker/supabase-hosted`, never the local stack's folder; refuses local-stack commands and `db reset` | `scripts/tests/pages-vars.test.mjs` (the two "supabase:hosted…" tests, stand-in CLI) |
+| Under `/sensor-walker/`: the sign-in page loads, every file and font is found, nothing is asked of the site root (the server's own request list, which includes a browser's favicon request) | `web/tests/pages/01-subpath.spec.ts` ("the sign-in page loads…", "the built files name nothing…", "the address without its last slash…") |
+| Hash routes work after a reload under the subpath: Live, Week with a metric, Month, Goals, Walker; an unknown route; sign-out | same file ("hash routes keep working…") |
+| Sign-in: a wrong password (for real, local stack) and an unconfirmed email (the server's answer played back) get different messages; anything else keeps the connection message | `web/tests/pages/02-signin.spec.ts`; `web/tests/unit/signin.test.ts` |
+| Live: the Distance graph's number reads as the window's ("+25 ft in the last two minutes") | `web/tests/e2e/13-live.spec.ts` ("this session…"), in `check:live` |
+| Live at 390: nothing under the stats wraps; each stat's few words and the "Last known reading" line take one line | same test (`oneLine`), in `check:live`; `web/tests/unit/live.test.ts` ("the session") |
+
+Not automated: that the unconfirmed-email answer of a hosted project is exactly the one played back
+(the local stack does not ask for confirmation), and the certificate chain in `docs/hosted.md`
+(checked by hand by the director, unproven on a board).
+
+| Command | What it does |
+| --- | --- |
+| `npm run pages:vars [-- --repo owner/name]` | Sets the two repository variables from the hosted settings file. **Writes to GitHub**: Steven runs it |
+| `npm run pages:guard` | The workflow's guard, on the two values in your environment |
+| `npm run supabase:hosted -- <args>` | The Supabase CLI for the hosted project (`docs/hosted.md`) |
+| `npm run test:pages` | The milestone 8 tests without resetting (needs the simulated login and a build) |
 
 ### Why the CLI runs through `scripts/supabase-local.mjs`
 

@@ -62,7 +62,8 @@ export function syncStackDir() {
 
 export function runSupabase(args, options = {}) {
   if (!NO_SYNC.has(args[0])) syncStackDir();
-  const cli = join(repoRoot, "node_modules", ".bin", "supabase");
+  // SENSOR_WALKER_SUPABASE_CLI lets a test put a stand-in in the CLI's place.
+  const cli = process.env.SENSOR_WALKER_SUPABASE_CLI ?? join(repoRoot, "node_modules", ".bin", "supabase");
   if (!existsSync(cli)) throw new Error("Supabase CLI is not installed. Run `npm install` first.");
   return spawnSync(cli, ["--workdir", stackDir, ...args], { stdio: "inherit", ...options });
 }

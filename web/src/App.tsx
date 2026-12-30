@@ -11,6 +11,7 @@ import { navigate, useAsync, useNow, useOnline, useRoute, useStored } from "./ho
 import { fmtWhen } from "./lib/format";
 import { localDate } from "./lib/tz";
 import { GoalsPage } from "./views/Goals";
+import { signInMessage } from "./lib/signin";
 import { LivePage } from "./views/Live";
 import { TrendsPage } from "./views/Trends";
 import { WalkerPage } from "./views/WalkerPage";
@@ -76,9 +77,9 @@ function Login({ online }: { online: boolean }) {
     setError(null);
     try {
       const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (err) setError(err.status === 400 ? "That email and password do not match an account." : "Sign-in did not work. Check the connection and try again.");
+      if (err) setError(signInMessage(err));
     } catch {
-      setError("Sign-in did not work. Check the connection and try again.");
+      setError(signInMessage(null));
     } finally {
       setBusy(false);
     }

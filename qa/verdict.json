@@ -1,26 +1,31 @@
 {
-  "phase": "2-m4c",
+  "phase": "2-m8",
   "result": "PASS",
   "must_fail": [],
   "should_notes": [
-    "Distance graph's value ('28 ft in the last two minutes') and 'This walk' can show the same feet in a short walk; labeled, but still near-identical on screen.",
-    "Session start/end times in the stats note are long sentences; wraps to two lines on phone and crowds the stats card.",
-    "Session semantic (one awake stretch, wake to sleep) is the director's reading, not Steven's words: confirm with him.",
-    "A reading up to the freshness limit (5 s) shows 'Updated just now'; counting starts only when stale, as asked.",
-    "No test of the distance line with a one-sensor walker on the web side; covered in the database test only.",
-    "Outside critic (agents critic) not run in this pass; judged from code, tests and screenshots."
+    "The workflow has never run on GitHub. Tested by executing its guard and bundle-check commands locally; versions checkout v7.0.1, setup-node v7.2.0, upload-pages-artifact v5.0.1, deploy-pages v5.0.1 match the latest releases (gh api, read-only).",
+    "workflow_dispatch can be started from any branch by someone with write access; keep the github-pages environment limited to the main branch (Settings, Environments).",
+    "The unconfirmed-email message is tested with a played-back server answer (email_not_confirmed, 400), not against a real unconfirmed account on the local stack.",
+    "The Distance graph's '+N ft in the last two minutes' is only a plus sign apart from 'This walk'; both are labeled and the Live page is otherwise clear.",
+    "pages:vars and supabase:hosted were not run for real (by instruction); their tests use a stand-in gh and CLI.",
+    "Outside critic (agents critic) not run in this pass; judged from code, tests and screenshots. Figma MCP step does not apply (app-code).",
+    "Public-history scan clean over all 54 commits and the tip tree: no secret, token, Wi-Fi value, home path, phone, or ignored file. Hits are fixtures: sb_secret_N7UND0UgjKTVK (truncated Supabase local-demo value, in a test), a JWT whose claims decode to {role: service_role} with a fake signature, sb_publishable_AbCdEf... and abcdefghijklmnopqrst.supabase.co placeholders, example.test emails. Only emails: the GitHub noreply address, noreply@anthropic.com, example addresses.",
+    "Becomes public: sensor-walker-plan.md and its PDF, BRIEF.md (names the Figma file key y99zUQ0gXxoEo7QFSlhQ1c), AGENTS.md, CLAUDE.md, qa/verdict.json, 'Steven' in docs and commit messages, GitHub login stevenbleau, time zone America/Chicago in a script comment, and the Co-Authored-By trailers."
   ],
   "checks": [
-    {"check": "check:m1 (database, ingest)", "test": "59 node tests", "result": "pass"},
-    {"check": "check:m2 (firmware logic/upload contract)", "test": "40 node tests", "result": "pass"},
-    {"check": "check:m4 (firmware + commands)", "test": "3 + 7 tests", "result": "pass"},
-    {"check": "check:live (db 12, firmware 3, sim 12, web unit 63, browser 14)", "test": "13-live.spec.ts, 10_live_session.test.mjs", "result": "pass"},
-    {"check": "check:m3 (web unit 63, browser 98)", "test": "web/tests", "result": "pass"},
-    {"check": "Three graphs in order Distance, Speed, Weight; distance last value equals ingested sum; gap is a gap", "test": "13-live.spec.ts live test", "result": "pass"},
-    {"check": "Status card once, first, no header status; text and box steady over 5 s with a real uploading simulator", "test": "13-live.spec.ts 'while live, the status card does not change'", "result": "pass"},
-    {"check": "Session distance across two walks and a pause; restarts after sleep+wake; last-known when stale/asleep", "test": "13-live.spec.ts session test; 10_live_session.test.mjs", "result": "pass"},
-    {"check": "live_feed access: no access gets null, anon cannot call, security invoker, grants unchanged", "test": "10_live_session.test.mjs 'a user without access...'", "result": "pass"},
-    {"check": "One-sensor walker distance", "test": "10_live_session.test.mjs wheel sensors test", "result": "pass"}
+    {"check": "check:m1", "test": "59 node tests", "result": "pass"},
+    {"check": "check:m2", "test": "40 node tests", "result": "pass"},
+    {"check": "check:m4", "test": "3 + 7 + 28 node tests, 3 vitest, 69 firmware native cases", "result": "pass"},
+    {"check": "check:live", "test": "db 12, firmware 3, sim 12, web unit 66, browser 14", "result": "pass"},
+    {"check": "check:pages", "test": "scripts 18, web unit 6, browser 18 (pages-phone/wide), bundle secrets check", "result": "pass"},
+    {"check": "check:m3", "test": "web unit 66, node 4, browser 98", "result": "pass"},
+    {"check": "Guard stops missing value, http, sb_secret_, service-role JWT; passes good values", "test": "run by hand and pages-workflow.test.mjs", "result": "pass"},
+    {"check": "Bundle check runs on web/dist, which is what is uploaded", "test": "pages-workflow.test.mjs", "result": "pass"},
+    {"check": "pages:vars: value only on stdin, never printed, refuses secret keys", "test": "pages-vars.test.mjs", "result": "pass"},
+    {"check": "Subpath /sensor-walker/: assets, fonts, hash reload, no root request", "test": "web/tests/pages/01-subpath.spec.ts", "result": "pass"},
+    {"check": "Sign-in message for unconfirmed vs wrong credentials", "test": "02-signin.spec.ts, signin.test.ts", "result": "pass"},
+    {"check": "Note under the stats on one line at 390; Distance value not read as This walk", "test": "13-live.spec.ts oneLine and +25 ft assertions", "result": "pass"},
+    {"check": "ingest, migrations, firmware, simulator untouched; no test weakened", "test": "git diff main..m8-pages", "result": "pass"}
   ],
   "critic_model": "none (not run)",
   "date": "2026-12-29"

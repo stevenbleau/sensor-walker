@@ -24,6 +24,9 @@ export default defineConfig({
   projects: [
     { name: "phone", testMatch: /e2e\/.*\.spec\.ts/, use: phone },
     { name: "wide", testMatch: /e2e\/\d+-(layout|fresh|live)\.spec\.ts/, use: wide },
+    // Milestone 8: the build under the GitHub Pages subpath, and the sign-in messages (npm run check:pages).
+    { name: "pages-phone", testMatch: /tests\/pages\/.*\.spec\.ts/, use: phone },
+    { name: "pages-wide", testMatch: /tests\/pages\/.*\.spec\.ts/, use: wide },
     { name: "shots-phone", testMatch: /shots\/.*\.spec\.ts/, use: phone },
     { name: "shots-wide", testMatch: /shots\/.*\.spec\.ts/, use: wide },
   ],

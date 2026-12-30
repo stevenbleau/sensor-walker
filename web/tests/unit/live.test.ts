@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { secondPoints, type SampleRow } from "../../src/lib/aggregate";
 import {
-  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, sessionInProgress, sessionLine, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, SESSION_MEANING, sessionInProgress, sessionNote, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
   type LiveRow,
 } from "../../src/lib/live";
 
@@ -56,10 +56,11 @@ describe("the session", () => {
     expect(sessionInProgress(null, "live")).toBe(false);
   });
   it("says in one line what it counts, and never calls a session that is over 'this session'", () => {
-    expect(sessionLine(open, true, "5:31 pm", null)).toBe("This session: every walk since the walker woke at 5:31 pm.");
-    expect(sessionLine(open, false, "5:31 pm", null)).toBe("Last session: every walk since the walker woke at 5:31 pm.");
-    expect(sessionLine(ended, false, "5:31 pm", "5:40 pm")).toBe("Last session: every walk from 5:31 pm until the walker slept at 5:40 pm.");
-    expect(sessionLine(null, false, null, null)).toBe("A session is the walker's time awake, with every walk in it.");
+    expect(sessionNote(open, true, "5:31 pm", null)).toBe("awake since 5:31 pm");
+    expect(sessionNote(open, false, "5:31 pm", null)).toBe("from 5:31 pm");
+    expect(sessionNote(ended, false, "5:31 pm", "5:40 pm")).toBe("5:31 pm to 5:40 pm");
+    expect(sessionNote(null, false, null, null)).toBeNull();
+    expect(SESSION_MEANING).toBe("A session is the walker's time awake.");
   });
 });
 
