@@ -26,6 +26,14 @@ const STATES = {
   starting: ["Starting", "Waiting for the first reading."],
 };
 
+// What the simulator says he is doing during a spike. The device knows only its readings.
+const SPIKES = {
+  stand: (v) => v.asleep
+    ? `Standing up: he pushes down on the walker, wheels still. The walker is asleep until its next check for weight, every ${v.loadPollSeconds} seconds.`
+    : "Standing up: he pushes down on the walker, wheels still. Then he walks.",
+  sit: () => "Sitting down: he lowers himself with his weight on the walker, wheels still. Then hands off.",
+};
+
 const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
 let view = null, scene = null, lastFrame = null, over = false;
@@ -36,9 +44,13 @@ function render(v) {
   const [title, note] = STATES[v.state] ?? STATES.starting;
   const ended = v.limit?.expired;
   set(el.state, title);
+  // During a sit-to-stand spike the note is the simulator's: what he is doing. The title stays the device's own word.
+  const spike = SPIKES[v.doing];
   set(el.note, v.stopped ? "The uploads have stopped. Close this window, fix what is below, and start it again." : ended
     ? (v.asleep ? "Time is up. The walker is asleep and the uploads have stopped." : "Time is up. He has stopped. The walker goes to sleep after its idle time, then the uploads stop.")
-    : typeof note === "function" ? note(v) : note);
+    : spike ? spike(v)
+      : typeof note === "function" ? note(v) : note);
+  document.body.dataset.doing = v.doing ?? "";
   set(el.caption, v.asleep ? "Walker asleep" : "");
   document.body.dataset.state = v.state;
   document.body.dataset.mode = v.mode;
