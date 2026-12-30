@@ -5,8 +5,9 @@ built and checked before the hardware exists. It is not a measurement of anythin
 person. Every walker it makes is flagged `is_simulated`, and one command removes all of it.
 
 Local only, with one exception. The simulator refuses to run against anything but the local stack
-(`simulator/lib/stack.mjs`). The exception is `sim:live` given an address and a walker token: then it is
-only a device, and can upload to any project's `ingest` as that walker (below).
+(`simulator/lib/stack.mjs`). The exception is `sim:live` (or `sim:gui`, the same device with a window)
+given an address and a walker token: then it is only a device, and can upload to any project's
+`ingest` as that walker (below).
 
 ## Commands
 
@@ -15,6 +16,7 @@ only a device, and can upload to any project's `ingest` as that walker (below).
 | `npm run sim:year` | One year of history for one walker, plus the local login | about 20 s |
 | `npm run sim:device` | Plays the fake device scenario on its own new walker | about 2 s |
 | `npm run sim:live` | A live fake device: one upload a second, in real time, to the saved login's walker, until Ctrl+C | until stopped |
+| `npm run sim:gui` | The same live fake device with a small window: a man walking with a walker, and a button to stop and start him (below) | until the window is closed |
 | `npm run sim:delete` | Deletes every simulated walker with all its rows and the simulated login. Keeps the login's saved password; add `-- --forget-login` to remove that too | 1 s |
 
 The stack must be running (`npm run db:start`). `npm run sim:year -- --seed 123` uses another seed.
@@ -183,6 +185,113 @@ walker with `npm run walker:add -- --simulated ...` so the web app labels it "Si
 (`docs/hosted.md`, which also says what leaving it running costs). This path is tested against the
 local stack by address and token; it has never been run against a hosted project.
 
+## The window (`npm run sim:gui`; Steven, 2026-12-29)
+
+"An easy way to start the simulation ... a simple and lightweight gui ... that shows this man walking
+with a walker. It should run as is but also give me the ability to start and stop him from walking."
+
+```
+npm run sim:gui                      # the local stack, the saved login's simulated walker
+npm run sim:gui -- --url https://<project-ref>.supabase.co --token-file <path> --site <the web app's address>
+```
+
+It is `sim:live` with a window. The device and its upload loop are the same code
+(`lib/live-device.mjs`, `lib/live-runner.mjs`), the target options are the same, and so are the rules
+about tokens and keys. It starts in about a second and opens a small window (860 by 680). With
+Google Chrome installed that is a Chrome window without tabs or an address bar; without it, a tab in
+the default browser. `-- --no-open` prints the window's address instead.
+
+**To stop it:** close the window, or press Ctrl+C in the terminal. Either way the device sends what
+it still holds, once, and the command ends; on Ctrl+C the window closes itself. Nothing is left
+running (if Chrome was not running before, Chrome itself stays open with no window, as any Mac
+application does). A closed window is noticed when its connection ends, and the command stops 10
+seconds later, so a reload is not taken for a close.
+
+### What the button does
+
+Left alone it runs the automatic loop exactly as `sim:live` does (walk, lean, walk, hands off, sleep,
+wake), and the man follows it.
+
+| Control | What happens |
+| --- | --- |
+| **Stop walking** (shown while he walks) | Takes over from the loop. He stops and takes his hands off the walker. From then on the walker does what the firmware does: in use for 10 more seconds (the wheel moved recently), then awake and not in use, asleep after 2 idle minutes with one last upload that says so, then no uploads |
+| **Start walking** (shown otherwise) | Takes over from the loop. He walks until stopped. If the walker was asleep its first wheel count wakes it, with the `wake` event the firmware sends |
+| Space bar | The same button |
+| **Automatic loop** switch | On at the start. The button turns it off. Turning it on again starts the loop from its beginning (a walk) |
+
+Manual walking is the loop's walking phase, the same function (`liveReading(..., "walk")`): about
+106 lb, a little more on the left, about 13 counts a second on each wheel, the same scatter. Nothing
+new is made up, and the upload contract, `ingest` and the web app are unchanged.
+
+### What the window shows
+
+- The man and the walker, moved by the device's own readings: walking while the wheels count (his
+  stride rate follows the speed), standing with his hands on the grips while there is weight on the
+  back legs, standing with his hands at his sides when there is none, and the walker dimmed with
+  "Walker asleep" while it sleeps.
+- The state in the device's words (Walking; In use, not moving; Awake, not in use; Walker asleep),
+  speed, weight left and right, and the distance this session in feet. These are the numbers it
+  uploads: left and right are the newest reading; speed is the last 5 seconds' distance over their
+  walking seconds, as on the Live page; the session is the samples recorded since it last woke.
+  On the local stack the distance per wheel count is read from the walker's row. For another
+  project the window cannot know it and says that it assumes 50 mm.
+- Where it uploads to, uploads sent and failed, and the last failure in plain words.
+- "SIMULATED DATA" and "A tracking prototype. Not a medical device.", always.
+- "Open the Live page": http://localhost:5173/#/live on the local stack (`npm run web:dev`). For a
+  hosted project the link is shown only when `--site` gives the web app's address.
+- With `prefers-reduced-motion` nothing moves: one still pose for each state.
+
+### The time limit for a hosted project, and why
+
+Each upload to a hosted project is one Edge Function call on that project's plan, about 3,100 an
+hour (`docs/hosted.md`, "Do not leave it running"). So with `--url` and an address that is not this
+machine, he stops by himself after `--minutes`, **15 when not given**. The window shows the time
+left and a "15 more minutes" button. At the end he stops and takes his hands off; the walker goes to
+sleep by its own rule about 2 minutes later, says so in one last upload, and after that nothing is
+sent, not even the hourly check-in, however long the window stays open. "15 more minutes" starts the
+loop again. The local stack has no limit unless `--minutes` is given.
+
+If the project refuses the token (401) or has no `ingest` (404), nothing more is sent, the window
+says why, and the command ends with a failure when the window is closed.
+
+### The window's server
+
+A tiny web server from Node's own `http` (`lib/gui-server.mjs`): no new dependency, no build step.
+
+- It listens on 127.0.0.1 only, on a free port.
+- It refuses any request whose `Host` is not its own address or whose `Origin` is another site's.
+- Every path starts with a random key made for that run. The opened address carries it; the page's
+  own requests are relative, so they carry it too. Without it there is nothing: no page, no state,
+  no button. The key is printed only with `--no-open`.
+- It serves a fixed list of files, the state as a stream (once a second) and one control
+  (`start`, `stop`, `auto`, `extend`). The walker token never reaches it, so it cannot serve it; the
+  token is in no response and no line of the terminal's output.
+
+### The drawing
+
+`simulator/gui/man.svg` is the owner's drawing of a man standing, cleaned: the hidden reference
+layer (a linked picture) and the hidden arm variants holding a pole, a crutch and a cane are
+removed, the left leg is shown, and the style classes became attributes. No shape was changed. The
+drawing is a rig (head, torso, upper and lower arms, thighs, calves, feet), and
+`simulator/gui/rig.js` moves those parts: each gets one turn about its own joint, worked out from
+where the feet and hands have to be, so a foot on the floor does not slide and a hand stays on its
+grip. `simulator/gui/walker.svg` is new: a two-wheel folding walker in the drawing's greys and
+stroke weight (those of its own cane and poles), drawn twice, the far side behind him.
+
+Where the picture is imperfect:
+
+- The drawing has one lower arm and hand, so the far arm is a copy of the near one. Its hand shows
+  only as a second fist just ahead of the near one.
+- The fist is drawn closed around an upright pole, not a level grip. It sits on the grip and hides
+  most of it.
+- He stands inside the walker, so its near back leg crosses his body and his feet pass its tips.
+- There is no walking artwork: the legs are the standing pose turned at hip, knee and ankle, so the
+  trousers do not fold, and a thin line shows at the knee when it bends far.
+- His stride is about 0.7 m a cycle, so at the simulated 1.45 mph a cycle takes about 1.1 s. That is
+  the pace the numbers give; the stride length is a guess `[assumed]` (`GAIT` in `rig.js`).
+
+Tests: `npm run check:gui` (`docs/checks.md`).
+
 ## Labeling and deleting
 
 - `walkers.is_simulated` (migration `20261228000006_simulated.sql`): false by default. Logged-in
@@ -203,9 +312,15 @@ simulator/
   config.mjs                 every assumed value: definitions, device timings, the year and its trend
   generate-year.mjs          npm run sim:year
   run-device.mjs             npm run sim:device
+  run-live.mjs               npm run sim:live
+  run-gui.mjs                npm run sim:gui
+  gui/                       the window: one page (index.html, gui.css, gui.js), the drawing and
+                             the walker (man.svg, walker.svg), the rig (rig.js, scene.js), its tests
   delete-simulated.mjs       npm run sim:delete
   scenarios/offline-resend.mjs
   lib/                       pure logic: definitions, time, random, motion, history, device
-                             I/O: stack, login, load-history, run-scenario
+                             live-device, live-target, gui-control, gui-options (pure)
+                             I/O: stack, login, load-history, run-scenario, live-setup,
+                             live-runner (the upload loop), gui-server (the window's server)
   tests/                     npm run test:m2
 ```

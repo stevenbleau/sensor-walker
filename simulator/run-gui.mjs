@@ -76,7 +76,11 @@ const server = createGuiServer({
   },
   onPages: (count) => {
     clearTimeout(goneTimer);
-    if (count > 0) { everHadPage = true; return; }
+    if (count > 0) {
+      if (!everHadPage) line(Date.now(), "the window is connected");
+      everHadPage = true;
+      return;
+    }
     // The window was closed (or is reloading): give it a moment, then stop.
     if (everHadPage) goneTimer = setTimeout(() => void finish(0, "The window was closed."), guiCfg.pageGoneSeconds * 1000);
   },
@@ -156,3 +160,4 @@ const timer = setInterval(() => { void second(); }, 1000);
 void second();
 process.on("SIGINT", () => void finish(0, "Interrupted."));
 process.on("SIGTERM", () => void finish(0, "Interrupted."));
+process.on("SIGHUP", () => void finish(0, "The terminal was closed."));

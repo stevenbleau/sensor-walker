@@ -119,10 +119,12 @@ events.addEventListener("bye", (e) => {
   const { reason } = JSON.parse(e.data);
   stopped(reason, reason === "Interrupted.");
 });
+// The stream reconnects by itself after a hiccup. Only when it stays down is the simulator gone.
+let down = null;
+events.onopen = () => { clearTimeout(down); down = null; };
 events.onerror = () => {
-  if (over) return;
-  events.close();
-  stopped("It is no longer running in the terminal.", false);
+  if (over || down !== null) return;
+  down = setTimeout(() => { events.close(); stopped("It is no longer running in the terminal.", false); }, 4000);
 };
 
 scene = await createScene($("scene"));
