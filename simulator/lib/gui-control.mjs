@@ -17,7 +17,8 @@
 
 import { liveReading, loopLeadSeconds, loopSpikeAt, phaseAt, spikeOf } from "./live-device.mjs";
 
-const wholeSecond = (ms) => Math.ceil(ms / 1000) * 1000;
+/** The next second to be read: a press never changes the second it falls in, which the device has read already. */
+const wholeSecond = (ms) => Math.floor(ms / 1000) * 1000 + 1000;
 /** On his feet with his hands on the walker: nothing to stand up from. */
 const UP = new Set(["walk", "lean"]);
 
@@ -96,19 +97,23 @@ export class GuiControl {
     return this.at(tMs).kind;
   }
 
+  /** A press takes effect at the next whole second: the moment from which the window shows it, which is at once. */
+  shownAt(nowMs) {
+    return this.before && nowMs < this.before.untilMs && !this.expired(nowMs) ? this.before.untilMs : nowMs;
+  }
+
   /** What the button would stop: he is walking, or standing up to walk. Changes the moment it is pressed. */
   walkingAsked(nowMs) {
     if (this.expired(nowMs) || this.halted) return false;
     if (this.mode === "manual") return this.walking;
-    const kind = this.kindAt(nowMs);
+    const kind = this.free(this.shownAt(nowMs)).kind;
     return kind === "walk" || kind === "stand";
   }
 
   /** "stand" or "sit" while he is in a spike (from the moment the button is pressed), else null. A note of the simulator's. */
   spikeNow(nowMs) {
-    if (this.halted) return null;
-    if (!this.expired(nowMs) && this.mode === "manual" && this.spike && this.secondOf(nowMs) < this.spike.from) return this.spike.kind;
-    const kind = this.kindAt(nowMs);
+    const t = this.shownAt(nowMs);
+    const kind = t === nowMs ? this.kindAt(nowMs) : this.free(t).kind;
     return kind === "stand" || kind === "sit" ? kind : null;
   }
 
@@ -121,8 +126,12 @@ export class GuiControl {
   /** Keeps what held until now, then changes the state from the next whole second. */
   press(nowMs, change) {
     const now = this.free(nowMs);
-    const { mode, walking, spike, loopStartMs, salt } = this;
-    this.before = { untilMs: wholeSecond(nowMs), state: { mode, walking, spike, loopStartMs, salt } };
+    const untilMs = wholeSecond(nowMs);
+    // Pressed again within the same second: what held before the first press still holds until then.
+    if (!this.before || this.before.untilMs !== untilMs) {
+      const { mode, walking, spike, loopStartMs, salt } = this;
+      this.before = { untilMs, state: { mode, walking, spike, loopStartMs, salt } };
+    }
     change(now, this.secondOf(wholeSecond(nowMs)));
     return true;
   }
@@ -176,7 +185,8 @@ export class GuiControl {
     if (this.endMs === null) return false;
     if (this.expired(nowMs)) {
       // He sat down when the time ran out, so the loop begins with its stand-up.
-      this.before = null;
+      // Until the next whole second he is as the limit left him: off the walker.
+      this.before = { untilMs: wholeSecond(nowMs), state: { mode: "manual", walking: false, spike: null, loopStartMs: this.loopStartMs, salt: this.salt } };
       this.endMs = nowMs + minutes * 60_000;
       if (this.mode === "auto") this.restartLoop(nowMs, false);
       else { this.walking = false; this.spike = null; }

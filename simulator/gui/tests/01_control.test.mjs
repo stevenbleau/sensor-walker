@@ -260,7 +260,7 @@ test("pressing again in the middle of a spike, and on his feet already", async (
 
   // Stop half way through a stand-up: he sits back down, a new sit-down spike from the next second.
   const back = rig();
-  back.control.stop(at(0));
+  back.control.stop(at(-0.5));             // pressed just before the first second
   await back.run(0, 60);
   back.control.start(at(59.5));            // the stand-up that begins in second 60 is 5 s long
   await back.run(60, 62);
