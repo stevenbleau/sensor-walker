@@ -203,15 +203,20 @@ table. Distance is still the default. There is no migration: it reads tables tha
 The walking time on Activity can be a little under the "walking" figure of the other three
 measurements for the same period: those add every walking second of the summaries, and a few
 walking seconds belong to no walk (a burst under 10 seconds). Activity counts sessions only, so its
-headline always equals its list. The Live page's "This session" is a different thing (one stretch
-awake) and is unchanged.
+headline always equals its list. The Live page's "This session" is the same thing since 2026-12-29
+(Steven: "Yes, same rule"): the walker's current or latest stored walk ("This session" under Live).
 
 ### How times are written
 
 A period's time of activity is hours and minutes: "1 h 12 min", "8 min", "2 h"; under a minute it is
-"under 1 min" (`fmtActivityTime` in `web/src/lib/format.ts`). One session's length, and the average
-and longest session, use the walks list's formatting, which keeps seconds for short ones ("45 s",
-"12 min"): a single session is often under a minute, and "under 1 min" would hide that.
+"under 1 min" (`fmtActivityTime` in `web/src/lib/format.ts`). The headline, the tiles and the charts
+stay in hours and minutes. The average and longest session use the walks list's formatting, which
+keeps seconds for short ones ("45 s", "12 min").
+
+**Each row of a day's sessions gives its length to the second**: "3 min 40 s", under a minute
+"40 s", a whole minute "3 min" (`lengthText`, the same file). Rows rounded to minutes did not add up
+to the headline (18 min of rows under a 20 min headline, Steven, 2026-12-29); to the second they do,
+and the headline is that sum in hours and minutes.
 
 ### What each period shows
 
@@ -282,7 +287,7 @@ the walker is reading now and changes every second without a reload.
 | Status card, the first card | The newest reading (`walker_live`) and its age on the database's clock |
 | Weight now, with left and right | The newest reading's `l` and `r`, each no lower than 0, times the display factor |
 | Speed | Distance over the last 5 seconds up to the newest reading, divided by the walking seconds in them. In use and not walking: 0.0. Not in use: a dash |
-| This session (always feet) | `live_feed`'s `session`: the distance since the walker woke, every walk in it (below) |
+| This session (always feet) | `live_feed`'s `session`: the walker's current or latest session, which is a stored walk, the same thing Activity lists (below) |
 | This walk, walking time | The latest row of `walks`, while the walker is in use and that walk had walking within the walk gap (60 s) |
 | Last two minutes: three charts, Distance, Speed, Weight (the order of the metric switch on Trends) | The stored samples of the last 120 seconds. Distance: the distance covered within the window. Speed: its own chart. Weight: total, left and right on one scale from zero |
 | Today so far | Today's minute sums in the walker's time zone: distance, walking seconds, weight sum divided by walking seconds. A link opens Day |
@@ -322,25 +327,55 @@ An old number is never shown as current: the weight card's heading drops the wor
 weight card and the stats row carry "Last known reading" and the time. The charts' time axis always ends at now, so old readings slide off it; after two minutes
 the card says nothing was recorded.
 
-**This session (Steven, 2026-12-29: "also have it show distance in feet of the current session").**
-A session is one stretch of the walker being awake. It starts when the walker last woke or was
-switched on (its `wake` or `boot` event; with no such event, its first reading after its last `sleep`
-event) and ends when it goes to sleep. It can hold several walks and the pauses between them, so it
-is not "This walk", which stays beside it. The database works it out from the stored samples with
-the usual distance rule (`live_feed`, `docs/database.md`); the page only formats it.
+**This session (Steven, 2026-12-29: "also have it show distance in feet of the current session";
+then, asked whether it should use the same session rule as Activity, "Yes, same rule").**
 
+There is one meaning of "session" in the app. **A session is one stored walk**: walking with
+pauses under 60 seconds is one session, a pause of 60 seconds or more ends it, and under 10 seconds
+of walking is not a session (`walk_gap_seconds` and `min_walk_seconds` in `app_config`; the rule is
+in the database, `docs/database.md`). Being awake, waking and going to sleep do not start or end
+one. Until 2026-12-29 the Live page's session was one stretch of the walker being awake, which could
+hold several walks; that meaning is gone.
+
+The database gives the Live page the current or latest session (`live_feed`, migration
+`20261229000011_live_session_rule.sql`); the page only formats it.
+
+| When | Label | Number | Words under it |
+| --- | --- | --- | --- |
+| Walking, or paused for less than the walk gap since the last walking second | This session | Its distance so far, counting up each second | "since 7:11 pm" |
+| The first seconds of a walk, under the minimum length | This session | That walk's own distance from its first second | "under 10 s so far" |
+| The gap has passed | Last session | Its final distance | Its start and its length to the second: "7:11 pm, 3 min 40 s" |
+| Nothing recorded yet | This session | A dash | One line under the stats: "A session is 10 s or more of walking, with pauses under 60 s." |
+
+- **Last session equals Activity.** It is the same stored walk that the Activity day list shows as
+  its last row: the same start, the same distance, the same length, in the same words.
+- **The first ten seconds.** A walk is not stored until it has 10 walking seconds, so strictly it
+  is not a session yet. Showing nothing, or leaving the previous session's number up while someone
+  walks, would be wrong on a live page. So the walk is counted from its first second and marked
+  "under 10 s so far". At 10 seconds it is the stored walk, with the same start and the same
+  distance, so the number never steps back. If the walking stops before 10 seconds and the gap
+  passes, it was not a session, and the page goes back to "Last session" and that session's number.
+- **A walker that goes quiet** (out of Wi-Fi, or asleep) is shown as "Last session" with "Last known
+  reading" under the stats, as every number is. Readings that arrive late join the session they
+  belong to, so a session can still grow or two can become one.
+- **This session and This walk are now the same walk.** "This walk" and "Walking time" stay as they
+  were (the latest stored walk while the walker is in use), so in the first 10 seconds of a walk
+  they are still a dash while "This session" already counts. Whether to keep both is Steven's call.
 - It is always whole feet with a thousands separator ("1,094 ft") and never becomes miles
   (`feetText` in `web/src/lib/live.ts`).
 - The stats are Speed, This session, This walk, Walking time: two by two on a phone, one row when wide.
-- A few words under the number say what it counts: "awake since 6:49 pm". "This walk" has its own:
-  "started 7:11 pm", or "none in progress". (Until 2026-12-29 this was one sentence under the four
-  stats, which wrapped to two lines on a phone and crowded the card.)
-- While the walker is asleep, silent, or the page is cut off, the label is "Last session", the number
-  is the last session's, its words are "6:49 pm to 7:11 pm" (asleep) or "from 6:49 pm", and one short
-  line under the four stats says "Last known reading, 7:11:43 pm." While the numbers are current
-  there is no line under the stats. With no session yet it says "A session is the walker's time awake."
+- While the numbers are old, one short line under the four stats says "Last known reading,
+  7:11:43 pm." While they are current there is no line under the stats.
+- **The site and the database are published separately.** The page reads the two values the new
+  function adds (`walking_seconds`, `counted`). Against a database that does not have the migration
+  yet, `session` still means the time awake and has no length: the page does not show it, and
+  applies the same rule to the latest stored walk, which the older answer also carries
+  (`sessionOf` in `web/src/lib/live.ts`). Only the first 10 seconds of a walk differ: the number
+  stays on the last session until the walk is stored. An older page against the new function keeps
+  working: the keys it reads are unchanged.
 - The Distance chart's own number says what it covers and carries a plus sign, "+28 ft in the last
-  two minutes": what these two minutes added, not the walk's total. On a short walk the two numbers
+  two minutes": what these two minutes added, not the session's total. (The chart has no mark for
+  the session; this number is the only place the two could be confused.) On a short walk the two numbers
   are the same feet, and without the sign they read alike (QA note, 2026-12-29). At zero there is no sign.
 
 **The three charts (Steven, 2026-12-29: "show the three main graphs in realtime").** One card, "Last

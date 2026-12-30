@@ -153,13 +153,11 @@ takes the secret key: it is only a device. `walker:add` needs the secret key as 
 environment file. The web app shows "Simulated data" for this walker. Not run against a hosted
 project by the engineer: tested against the local stack by address and token only.
 
-**Do not leave it running.** It uploads about once a second: about 3,100 Edge Function calls an hour
-of running, about 75,000 a day. The free plan's 500,000 calls a month `[assumed]` would be used up
-in under 7 days, leaving none for the real walker. Always pass `--minutes`. The numbers, and what
-the real walker's live uploads use, are in `docs/firmware.md`, "Live uploads: what they cost".
-With a window, and a time limit of its own (15 minutes unless `--minutes` says otherwise; the
-window has a button for more), it is `npm run sim:gui` with the same options, plus `--site` for the
-"Open the Live page" link (`docs/simulator.md`, "The window"):
+**Do not leave it running without meaning to.** See "What it costs to leave it running" below.
+Always pass `--minutes` to `sim:live`.
+With a window, and a time limit of its own (15 minutes unless `--minutes` or `--no-limit` says
+otherwise; the window has a button for more), it is `npm run sim:gui` with the same options, plus
+`--site` for the "Open the Live page" link (`docs/simulator.md`, "The window"):
 
 ```
 npm run sim:gui -- --url https://<project-ref>.supabase.co --token-file ~/sim-walker-token --site https://<user>.github.io/sensor-walker/
@@ -213,3 +211,26 @@ number), run this and tell the engineer what it prints.
 - Removing old per-second samples on a schedule (the retention job) on the hosted project.
 - Anything automatic on GitHub that touches this project: the Pages workflow only builds and
   publishes static files.
+
+## What it costs to leave it running
+
+**Calculated, not measured.** The plan limit below is marked `[assumed]`: it is Supabase's free-plan
+limit as the engineer remembers it and could not be checked from here. Check the pricing page.
+
+Every upload is one Edge Function call on the hosted project.
+
+| Running | Function calls |
+| --- | --- |
+| One upload a second | 3,600 an hour, **about 86,400 a day** |
+| The automatic loop (awake about 5 minutes in every 6, silent while asleep) | about 3,100 an hour, about 75,000 a day |
+| The default 15 minutes of `npm run sim:gui` | about 800 |
+
+The free plan's 500,000 calls a month `[assumed]` is under 6 days at one upload a second, and under
+7 days of the automatic loop, leaving none for the real walker. Each upload also stores a row a
+second of walking and rebuilds the summaries around it.
+
+- `npm run sim:gui` on a hosted project stops by itself after 15 minutes unless told otherwise.
+- `--minutes <n>` sets another length. `--no-limit` removes the limit: it then runs until the
+  window is closed or Ctrl+C, and the terminal says what a day of that is. The two together are refused.
+- `npm run sim:live` has no limit of its own: always pass `--minutes`.
+- What the real walker's live uploads use is in `docs/firmware.md`, "Live uploads: what they cost".
