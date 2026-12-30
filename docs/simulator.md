@@ -249,9 +249,9 @@ app or the database was changed to hide them.
 | --- | --- |
 | Walking seconds, walking time | A second is a walking second when a wheel counted in it or in the second before. So a stand-up adds none. A sit-down adds exactly one: its first second, right after the last wheel count |
 | Average weight | Only walking seconds enter it, so only that one second does, and it reads about the walking level (the sit-down has only begun). Before the spikes that same second was a hands-off second of about 0 lb and was counted all the same, so a loop's walk now averages about 0.7 lb higher than it did |
-| Peak weight | The highest walking second. The spikes' peaks are not in it; only that one second could set it, at up to about 130 lb against 117 lb for walking |
+| Peak weight | The highest walking second. The spikes' peaks are not in it; only that one second could set it, at up to about 132 lb against 117 lb for walking |
 | Session and walk length, distance, speed | A session runs from the first wheel count to the second after the last. The stand-up before it is not in it, and no spike second has distance |
-| Active time | Every second in use, so it holds every recorded spike second: 6 to 16 seconds a loop |
+| Active time | Every second in use, so it holds every recorded spike second: 5 to 15 seconds a loop |
 | Live page | The weight graph of the last two minutes draws every recorded second, so the spikes show there, and "Weight on the walker now" shows them as they happen |
 
 ## The window (`npm run sim:gui`; Steven, 2026-12-29)
