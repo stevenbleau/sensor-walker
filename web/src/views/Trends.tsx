@@ -29,6 +29,7 @@ import {
 } from "../lib/format";
 import { inRange, overlaps, periodOf, shiftPeriod, type PeriodKind, type Range } from "../lib/periods";
 import { addDays, isDate, localDate, maxDate, minDate, type DateStr } from "../lib/tz";
+import { ActivityView, NO_SESSIONS } from "./Activity";
 
 type ViewKind = "latest" | PeriodKind;
 const KINDS: { value: ViewKind; label: string }[] = [
@@ -40,19 +41,21 @@ const NOTE = "Measured at the back legs. Compare it with your own past numbers."
 // ---------------------------------------------------------------- what leads the view
 
 type Metric = "weight" | "speed" | "distance";
-const METRICS: { value: Metric; label: string }[] = [
-  { value: "distance", label: "Distance" }, { value: "speed", label: "Speed" }, { value: "weight", label: "Weight" },
+/** What the switch offers: the three above and Activity (?m=activity), which has its own views (views/Activity.tsx). */
+type Choice = Metric | "activity";
+const METRICS: { value: Choice; label: string }[] = [
+  { value: "distance", label: "Distance" }, { value: "speed", label: "Speed" }, { value: "weight", label: "Weight" }, { value: "activity", label: "Activity" },
 ];
-const DEFAULT_METRIC: Metric = config.defaultMetric;
-const readMetric = (route: Route): Metric => METRICS.find((m) => m.value === route.query.get("m"))?.value ?? DEFAULT_METRIC;
+const DEFAULT_METRIC: Choice = config.defaultMetric;
+const readMetric = (route: Route): Choice => METRICS.find((m) => m.value === route.query.get("m"))?.value ?? DEFAULT_METRIC;
 
 /** The chosen metric, and how to keep it (and nothing else) in a link. */
-interface MetricState { metric: Metric; path: string; query: string }
+interface MetricState { metric: Choice; path: string; query: string }
 const MetricCtx = createContext<MetricState>({ metric: DEFAULT_METRIC, path: "/week", query: "" });
 const useMetric = () => useContext(MetricCtx).metric;
 
 /** A route with the metric carried along: "/week/2026-12-21?m=speed". Distance, the default, is left out. */
-function withMetric(path: string, metric: Metric, extra = ""): string {
+function withMetric(path: string, metric: Choice, extra = ""): string {
   const q = [extra, metric === DEFAULT_METRIC ? "" : `m=${metric}`].filter(Boolean).join("&");
   return q ? `${path}?${q}` : path;
 }
@@ -106,7 +109,7 @@ function metricView(metric: Metric, unit: DistanceUnit): MetricView {
 }
 
 /**
- * Distance, Speed, Weight: links, so the choice is in the URL and the back button undoes it.
+ * Distance, Speed, Weight, Activity: links, so the choice is in the URL and the back button undoes it.
  * It sits above the headline card it changes, directly under the period switch and the date row.
  */
 function MetricSwitch() {
@@ -174,7 +177,7 @@ const LEADS: Record<Exclude<Metric, "weight">, Lead> = {
 };
 
 /** The tiles beside the headline: the numbers of plan section 8 that are not the headline itself. */
-function StatTiles({ metric, totals, enough, last }: { metric: Metric; totals: Totals; enough: boolean; last: "active" | "walking" }) {
+function StatTiles({ metric, totals, enough, last }: { metric: Choice; totals: Totals; enough: boolean; last: "active" | "walking" }) {
   const { estimated, factor } = useApp();
   const avg = avgWeightLb(totals);
   const weight = (
@@ -191,7 +194,9 @@ function StatTiles({ metric, totals, enough, last }: { metric: Metric; totals: T
     : <Stat key="time" label="Walking time" {...fmtDuration(totals.walkingSeconds)} testId="stat-walking" raw={totals.walkingSeconds} />;
   const tiles = metric === "weight" ? (last === "active" ? [peak, speed, distance, time] : [speed, distance, peak, time])
     : metric === "distance" ? [weight, peak, speed, time]
-    : [weight, peak, distance, time];
+    : metric === "speed" ? [weight, peak, distance, time]
+    // Activity on Latest: the session's length is the headline, so the tiles are its other figures.
+    : [distance, speed, weight, peak];
   return (
     <div className="stats" data-testid="stats">
       {tiles}
@@ -225,7 +230,7 @@ function readRoute(route: Route, today: DateStr): Target {
   return { kind, range: periodOf(kind, isDate(route.path[1]) ? route.path[1] : today), compare: null };
 }
 
-function hrefFor(kind: ViewKind, from: Target, today: DateStr, metric: Metric): string {
+function hrefFor(kind: ViewKind, from: Target, today: DateStr, metric: Choice): string {
   if (kind === "latest") return "#" + withMetric("/latest", metric);
   const anchor = from.kind === "latest" || inRange(today, from.range) ? today : from.range.start;
   if (kind === "custom") {
@@ -256,8 +261,15 @@ export function TrendsPage({ route }: { route: Route }) {
         options={KINDS.map((k) => ({ ...k, href: hrefFor(k.value, target, today, metric) }))}
       />
       {target.kind === "latest" && <><MetricSwitch /><LatestView /></>}
-      {target.kind === "day" && <DayView date={target.range.start} goals={goals.data ?? []} baseline={baseline} onGoalsChanged={goals.reload} />}
-      {target.kind !== "latest" && target.kind !== "day" && (
+      {target.kind !== "latest" && metric === "activity" && (
+        <>
+          {target.kind === "custom" ? <RangeFields range={target.range} compare={target.compare} /> : <DateNav kind={target.kind} range={target.range} />}
+          <MetricSwitch />
+          <ActivityView kind={target.kind} range={target.range} compareRange={target.compare} onOpenMonth={(date) => navigate(withMetric(`/month/${date}`, metric))} />
+        </>
+      )}
+      {target.kind === "day" && metric !== "activity" && <DayView date={target.range.start} goals={goals.data ?? []} baseline={baseline} onGoalsChanged={goals.reload} />}
+      {target.kind !== "latest" && target.kind !== "day" && metric !== "activity" && (
         <RangeView kind={target.kind} range={target.range} compareRange={target.compare} goals={goals.data ?? []} baseline={baseline} onGoalsChanged={goals.reload} />
       )}
     </div>
@@ -423,7 +435,8 @@ function pointLabel(view: PeriodView, b: Bucket, timeZone: string): string {
 
 function PeriodBody({ view, goals, baseline, onGoalsChanged, heights }: { view: PeriodView; heights: HeightChange[] } & Overlay) {
   const { walker, today, factor, estimated, appConfig } = useApp();
-  const metric = useMetric();
+  // Activity has its own views and never reaches this layout (TrendsPage).
+  const metric = useMetric() as Metric;
   const [display, setDisplay] = useStored("sw-display", "chart");
   const baselineAvg = useBaselineAverage(baseline);
   const rel = relativeName(view.kind, view.range, today);
@@ -874,7 +887,11 @@ function walkRow(w: WalkRow, timeZone: string, factor: number, unit: DistanceUni
 
 function LatestView() {
   const { walker, today, factor, estimated, appConfig, online } = useApp();
-  const metric = useMetric();
+  const choice = useMetric();
+  // Activity: the most recent walk as a session. Its length leads; the chart is its walking time minute by minute.
+  const activity = choice === "activity";
+  const metric: Metric = activity ? "distance" : choice;
+  const word = config.sessionWord.one;
   const [display, setDisplay] = useStored("sw-display", "chart");
   const data = useAsync(async () => {
     const walk = await fetchLatestWalk(walker.id);
@@ -897,7 +914,7 @@ function LatestView() {
   if (!walk) {
     return (
       <>
-        <EmptyState title="No walks recorded yet" testId="empty-latest">The most recent walk appears here after the walker's first upload.</EmptyState>
+        <EmptyState title={activity ? `${NO_SESSIONS} yet` : "No walks recorded yet"} testId="empty-latest">The most recent {activity ? word : "walk"} appears here after the walker's first upload.</EmptyState>
         {upload}
       </>
     );
@@ -929,17 +946,23 @@ function LatestView() {
   const walking: Column = { key: "walking", header: "Walking", numeric: true };
   const minuteColumns: Column[] = [
     { key: "label", header: "Minute" },
-    ...(metric === "weight" ? [col.weight, walking, col.distance, wide(col.speed)]
+    ...(activity ? [walking, col.distance, col.speed, wide(col.weight)]
+      : metric === "weight" ? [col.weight, walking, col.distance, wide(col.speed)]
       : metric === "speed" ? [col.speed, walking, col.distance, wide(col.weight)]
       : [col.distance, walking, col.speed, wide(col.weight)]),
   ];
   const metricLine = <MetricLine name="This walk" mv={lineMv} totals={t} />;
 
   return (
-    <div className="period" data-testid="period" data-kind="latest">
-      <Card className="hero" testId="hero" label="Most recent walk">
-        <Kicker aside={fmtWhen(startMs, walker.time_zone, today)}>{metric === "weight" ? "Most recent walk" : `${LEADS[metric].title}, most recent walk`}</Kicker>
-        {metric === "weight" ? (
+    <div className="period" data-testid="period" data-kind="latest" data-metric={choice}>
+      <Card className="hero" testId="hero" label={activity ? `Most recent ${word}` : "Most recent walk"}>
+        <Kicker aside={fmtWhen(startMs, walker.time_zone, today)}>{activity ? `Activity, most recent ${word}` : metric === "weight" ? "Most recent walk" : `${LEADS[metric].title}, most recent walk`}</Kicker>
+        {activity ? (
+          <>
+            <Metric {...fmtDuration(t.walkingSeconds)} size="xl" testId="activity-time" raw={t.walkingSeconds} />
+            <p className="hero-line">Walking time in this {word}.</p>
+          </>
+        ) : metric === "weight" ? (
           <>
             <Metric value={fmtLb(avgWeightLb(t))} unit="lb" size="xl" testId="avg-weight" raw={avgWeightLb(t)} tag={estimated ? "estimated" : undefined} />
             <p className="hero-line">Average weight over {durationText(t.walkingSeconds)} of walking.</p>
@@ -957,6 +980,7 @@ function LatestView() {
       <Card className="chart-card" testId="chart-card">
         <Kicker aside={pts.length > 0 && <DisplaySwitch display={display} onChange={setDisplay} />}>
           {pts.length === 0 ? "Every second"
+            : activity ? "Walking time by minute"
             : display === "table" || metric === "distance" ? `${mv.label} by minute`
             : metric === "speed" ? `Speed, ${window}-second average` : "Weight every second"}
         </Kicker>
@@ -967,7 +991,7 @@ function LatestView() {
         ) : display === "table" ? (
           <>
             <DataTable
-              testId="data-table" caption={`The most recent walk, ${mv.label.toLowerCase()} minute by minute`}
+              testId="data-table" caption={activity ? `The most recent ${word}, walking time minute by minute` : `The most recent walk, ${mv.label.toLowerCase()} minute by minute`}
               columns={minuteColumns}
               rows={minutes.map((b) => {
                 const mph = speedMph(b.totals);
@@ -984,6 +1008,15 @@ function LatestView() {
               })}
             />
             {metric === "weight" && metricLine}
+          </>
+        ) : activity ? (
+          <>
+            <Chart
+              variant="bars" unit="s" minSpan={10} emptyText="no walking recorded" format={(v) => `${Math.round(v)} s of walking`}
+              points={minutes.map((b) => ({ key: b.key, label: bucketLabel(b, walker.time_zone), longLabel: bucketLongLabel(b, walker.time_zone), value: b.totals.walkingSeconds }))}
+              ariaLabel={`Bar chart of walking seconds in each minute of the most recent ${word}. The Table button shows the same numbers as a table.`}
+            />
+            <Legend items={[{ swatch: "bar", label: `Walking seconds in each minute of the ${word}` }]} />
           </>
         ) : metric === "distance" ? (
           <>
@@ -1013,17 +1046,17 @@ function LatestView() {
         )}
       </Card>
 
-      <StatTiles metric={metric} totals={t} enough last="walking" />
+      <StatTiles metric={choice} totals={t} enough last="walking" />
 
       <div className="side">
         {upload}
         {/* The Figma list row card: a title over a small line, with a chevron. The whole row is the link. */}
         <Card className="row-card" testId="latest-day-card">
           <h2 className="sr-only">Same day</h2>
-          <a className="row-link" href={"#" + withMetric(`/day/${date}`, metric)}>
+          <a className="row-link" href={"#" + withMetric(`/day/${date}`, choice)}>
             <span className="row-text">
               <span className="row-title">Open the day</span>
-              <span className="row-sub">This walk started {fmtDate(date)} at {fmtTime(startMs, walker.time_zone)}.</span>
+              <span className="row-sub">This {activity ? word : "walk"} started {fmtDate(date)} at {fmtTime(startMs, walker.time_zone)}.</span>
             </span>
             <Icon name="next" />
           </a>

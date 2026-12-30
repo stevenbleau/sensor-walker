@@ -70,6 +70,29 @@ export const durationText = (seconds: number) => {
   return `${d.value} ${d.unit}`;
 };
 
+/**
+ * Time of activity for a period, as hours and minutes: "1 h 12 min", "8 min", "2 h"; under a
+ * minute "under 1 min"; nothing at all "0 min". Seconds are never shown: a period's total is not
+ * known to the second in any way that matters.
+ */
+export function fmtActivityTime(seconds: number): { value: string; unit: string } {
+  if (seconds <= 0) return { value: "0", unit: "min" };
+  if (seconds < 60) return { value: "under 1", unit: "min" };
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return { value: String(minutes), unit: "min" };
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return { value: m ? `${h} h ${m}` : String(h), unit: m ? "min" : "h" };
+}
+
+export const activityTimeText = (seconds: number) => {
+  const d = fmtActivityTime(seconds);
+  return `${d.value} ${d.unit}`;
+};
+
+/** "1 session", "12 sessions": the word comes from config.sessionWord. */
+export const sessionCountText = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? config.sessionWord.one : config.sessionWord.many}`;
+
 /** "4 minutes", "1 minute", "under a minute": for the "based on only …" note. */
 export function minutesWords(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -238,7 +261,10 @@ export function previousPhrase(kind: "week" | "month" | "year", range: Range, pa
 
 // ---------------------------------------------------------------- chart points
 
-export function bucketLabel(b: Bucket, timeZone: string): string {
+/** What a chart label needs of a bucket (an activity bucket has these too). */
+type Labelled = Pick<Bucket, "kind" | "range" | "slot" | "startMs">;
+
+export function bucketLabel(b: Labelled, timeZone: string): string {
   switch (b.kind) {
     case "hour": return fmtHour(b.slot!.hour);
     case "minute": return fmtTime(b.startMs!, timeZone);
@@ -247,7 +273,7 @@ export function bucketLabel(b: Bucket, timeZone: string): string {
   }
 }
 
-export function bucketLongLabel(b: Bucket, timeZone: string): string {
+export function bucketLongLabel(b: Labelled, timeZone: string): string {
   switch (b.kind) {
     case "hour": return b.slot!.repeated ? `${fmtHour(b.slot!.hour)} ${b.slot!.zone}` : fmtHour(b.slot!.hour);
     case "minute": return fmtTime(b.startMs!, timeZone);

@@ -20,7 +20,15 @@ export const config = {
    */
   latestSpeedWindowSeconds: 5,
   /** Which number leads each view when the URL names none. Steven, 2026-12-28: distance. */
-  defaultMetric: "distance" as "distance" | "speed" | "weight",
+  defaultMetric: "distance" as "distance" | "speed" | "weight" | "activity",
+  /**
+   * Activity (Steven, 2026-12-29): one stored walk is called a session on the Activity views.
+   * The word lives here only, so it can change in one line. The rule for what a walk is belongs to
+   * the database (app_config: walk_gap_seconds, min_walk_seconds). [assumed]
+   */
+  sessionWord: { one: "session", many: "sessions" },
+  /** Activity chart: walking time for each bucket is drawn in minutes until the largest bucket reaches this many minutes, then in hours. [assumed] */
+  activityHoursFromMinutes: 120,
   /** Distance by bucket is a dot matrix up to this many buckets (a week, a year by month); beyond it, the running total alone. [assumed] */
   dotMatrixMaxBuckets: 12,
   /**

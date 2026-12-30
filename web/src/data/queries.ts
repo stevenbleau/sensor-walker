@@ -81,6 +81,17 @@ export function fetchWalks(walkerId: string, date: string, timeZone: string): Pr
       .order("started_at").range(from, to));
 }
 
+/**
+ * Walks that started on any local day of a range (the Activity views: a walk is one session).
+ * A year of walks is a few thousand small rows, read a thousand at a time.
+ */
+export function fetchWalksInRange(walkerId: string, range: Range, timeZone: string): Promise<WalkRow[]> {
+  return all<WalkRow>((from, to) =>
+    supabase.from("walks").select(WALK_COLUMNS).eq("walker_id", walkerId)
+      .gte("started_at", iso(dayStartUtc(range.start, timeZone))).lt("started_at", iso(dayEndUtc(range.end, timeZone)))
+      .order("started_at").range(from, to));
+}
+
 export async function fetchLatestWalk(walkerId: string): Promise<WalkRow | null> {
   const rows = one(await supabase.from("walks").select(WALK_COLUMNS).eq("walker_id", walkerId)
     .order("started_at", { ascending: false }).limit(1)) as WalkRow[];
