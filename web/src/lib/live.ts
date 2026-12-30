@@ -131,15 +131,28 @@ export const sessionInProgress = (session: ShownSession | null, state: LiveState
 export const sessionLabel = (session: ShownSession | null, inProgress: boolean) => (session && session.counted && !inProgress ? "Last session" : "This session");
 
 /**
- * A few words under the session number. Going on: when it started. Over: when it started and its
- * length. The first seconds of a walk: that it is under the minimum length so far, because it is
- * not a session yet. `started` is a clock time as text. Short enough for a stat tile on a phone.
+ * A few words under the session number, short enough for one line of a stat tile on a phone
+ * (about 20 characters). Going on: when it started. Over, and it began today: when it started
+ * and its length. Over, and it began before today: the day and when it started ("yesterday
+ * 11:55 pm"); the length is left out, because the two together take two lines, and it is in the
+ * note's full text (`sessionNoteFull`) and on Activity. The first seconds of a walk: that it is
+ * under the minimum length so far, because it is not a session yet.
+ * `started` is a clock time as text; `day` is null for today, else "yesterday" or "Dec 20,".
  */
-export function sessionNote(session: ShownSession | null, inProgress: boolean, started: string | null, minSeconds: number): string | null {
+export function sessionNote(session: ShownSession | null, inProgress: boolean, started: string | null, minSeconds: number, day: string | null = null): string | null {
   if (!session || !started) return null;
   if (!session.counted) return `under ${minSeconds} s so far`;
   if (inProgress) return `since ${started}`;
-  return `${started}, ${lengthText(session.walkingSeconds)}`;
+  return day ? `${day} ${started}` : `${started}, ${lengthText(session.walkingSeconds)}`;
+}
+
+/**
+ * The same in full for a session that is over, whatever day it began: "Yesterday 11:55 pm,
+ * 3 min 40 s". `when` is the day and the clock time as text. Null when there is nothing to add.
+ */
+export function sessionNoteFull(session: ShownSession | null, inProgress: boolean, when: string | null): string | null {
+  if (!session || !when || !session.counted || inProgress) return null;
+  return `${when}, ${lengthText(session.walkingSeconds)}`;
 }
 
 /** The one rule, said once under the stats when there is no session to show. */

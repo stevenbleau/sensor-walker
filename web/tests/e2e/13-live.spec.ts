@@ -43,13 +43,24 @@ async function removeRig(d: Db) {
   await d.query("delete from public.walkers where is_simulated and label = $1", [LABEL]);
 }
 
+/**
+ * A time zone in which the local hour is `hour` right now. So "just after midnight" (hour 0) and
+ * "the middle of the day" (hour 12) can both be tested at any real time of day, with the real
+ * clock, the real database and real uploads: the walker simply lives where it is that time.
+ * Etc/GMT names have the sign the other way round: Etc/GMT+5 is five hours behind UTC.
+ */
+function zoneWhereTheHourIs(hour: number): string {
+  const east = ((hour - new Date().getUTCHours() + 36) % 24) - 12;   // -12 to +11 hours from UTC
+  return east === 0 ? "Etc/UTC" : `Etc/GMT${east < 0 ? "+" : "-"}${Math.abs(east)}`;
+}
+
 /** A simulated login that sees exactly one new simulated walker, which has never uploaded. */
-async function makeRig(): Promise<Rig> {
+async function makeRig(zone: string = ZONE): Promise<Rig> {
   return withDb(async (d) => {
     await removeRig(d);
     const password = "pw-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
     const user = await authAdmin("users", { method: "POST", body: { email: EMAIL, password, email_confirm: true, app_metadata: { simulated: true } } });
-    const walker = await createSimulatedWalker(d, { label: LABEL, timeZone: ZONE });
+    const walker = await createSimulatedWalker(d, { label: LABEL, timeZone: zone });
     await d.query("insert into public.walker_access (user_id, walker_id) values ($1, $2)", [user.id, walker.id]);
     return { email: EMAIL, password, walkerId: walker.id, token: walker.token };
   });
@@ -309,6 +320,24 @@ async function oneLine(page: Page, testId: string) {
   expect(height, `${testId} takes more than one line at ${page.viewportSize()!.width}`).toBeLessThanOrEqual(line + 0.5);
 }
 
+/**
+ * The session's note is one line and lies inside its tile, at this width and at a second one of
+ * the same kind (a narrower phone, a narrower desktop: at 1280 the four tiles are at their narrowest).
+ */
+async function noteFitsItsTile(page: Page) {
+  const original = page.viewportSize()!;
+  for (const width of [original.width, original.width < 700 ? 360 : 1280]) {
+    await page.setViewportSize({ width, height: original.height });
+    await oneLine(page, "live-session-note");
+    const over = await page.getByTestId("live-session-note").evaluate((e) => {
+      const note = e.getBoundingClientRect(), tile = e.closest(".stat")!.getBoundingClientRect();
+      return Math.max(tile.left - note.left, note.right - tile.right);
+    });
+    expect(over, `the note is ${over} px wider than its tile at ${width}`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize(original);
+}
+
 const sessionStat = (page: Page) => page.getByTestId("live-session-distance").locator("xpath=ancestor::div[contains(@class,'stat')][1]");
 
 test("this session: feet of the current session, which is the walk; an earlier walk is not in it; last session when silent or asleep; it goes on after a short pause", async ({ page }) => {
@@ -393,18 +422,17 @@ test("this session: feet of the current session, which is the walk; an earlier w
 });
 
 /** The walker's local date of a moment, as the app's addresses write it. */
-const localDate = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+const localDate = (ms: number, zone: string = ZONE) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 
-test("last session on Live is the session Activity lists: same start, same distance, same length", async ({ page }) => {
-  test.setTimeout(90_000);
-  const rig = await makeRig();
+/**
+ * Two sessions, both over, the walker awake and not in use now. The Live page's last session is
+ * the later one, and Activity lists it with the same start, distance and length. `lastStart` is
+ * when the later one (220 seconds) began; the earlier one (40 seconds) began 14 minutes before it.
+ */
+async function lastSessionOnBothPages(page: Page, zone: string, lastStart: number, startedYesterday: boolean) {
+  const rig = await makeRig(zone);
   await signIn(page, rig);
-
-  // Two sessions, both over: 40 seconds that ended twenty minutes ago, and 220 seconds that ended
-  // three minutes ago. The walker is awake and not in use now.
-  const now = Math.floor(Date.now() / 1000) * 1000;
-  const first = Array.from({ length: 40 }, (_, i) => walking(now - 1_240_000 + i * 1000));
-  const lastStart = now - 400_000;
+  const first = Array.from({ length: 40 }, (_, i) => walking(lastStart - 840_000 + i * 1000));
   const last = Array.from({ length: 220 }, (_, i) => walking(lastStart + i * 1000));
   await upload(rig.token, [...first, ...last]);
   await feed(rig.token, 2, "idle");
@@ -413,20 +441,25 @@ test("last session on Live is the session Activity lists: same start, same dista
   await expect(status(page)).toHaveText("Awake, not in use");
   await expect(sessionStat(page)).toHaveText(/^Last session235ft/);
   expect(await num(page, "live-session-distance")).toBe(220 * MM_PER_SECOND);
-  const started = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(lastStart)).toLowerCase().replace(/\s/g, " ");
+  const started = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(lastStart)).toLowerCase().replace(/\s/g, " ");
   const liveNote = (await page.getByTestId("live-session-note").innerText()).replace(/\s/g, " ");
-  // Just after midnight the app writes "yesterday" before the time; the time itself is the same.
-  expect(liveNote.replace(/^yesterday /, "")).toBe(`${started}, 3 min 40 s`);
+  // Today: when it started and how long it was. Started yesterday: the day and when it started;
+  // the length is left to Activity, so that the note stays on one line of the tile.
+  expect(liveNote).toBe(startedYesterday ? `yesterday ${started}` : `${started}, 3 min 40 s`);
+  // The length to the second is on the note either way, for a pointer and for a screen reader.
+  await expect(page.getByTestId("live-session-note")).toHaveAttribute("title", `${startedYesterday ? "Yesterday" : "Today"} ${started}, 3 min 40 s`);
   await oneLine(page, "live-session-note");
+  await noteFitsItsTile(page);
   // Nothing is in progress, so the walk tiles are empty and the session is not called "this".
   await expect(page.getByTestId("live-walk-distance")).toHaveText("–");
   await expect(page.locator("[data-testid=live-stats]")).not.toContainText("This session");
   await plainWording(page, "last session");
-  await shot(page, "last-session");
+  await noSidewaysScroll(page, "last session");
+  await shot(page, startedYesterday ? "last-session-yesterday" : "last-session");
 
   // Activity, the day it started on: the same session is the last row, with the same start, the
   // same distance to the millimetre and the same length to the second, in the same words.
-  await page.goto(`./#/day/${localDate(lastStart)}?m=activity`);
+  await page.goto(`./#/day/${localDate(lastStart, zone)}?m=activity`);
   const rows = page.getByTestId("session-row");
   await expect(rows.last().locator(".session-start")).toHaveText(new RegExp(`${started.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
   const row = rows.last();
@@ -438,6 +471,31 @@ test("last session on Live is the session Activity lists: same start, same dista
   const stored = await withDb(async (d) => (await d.query(
     "select started_at, walking_seconds, distance_mm from public.walks where walker_id = $1 order by started_at desc limit 1", [rig.walkerId])).rows[0]);
   expect([new Date(stored.started_at as string).getTime(), stored.walking_seconds, stored.distance_mm]).toEqual([lastStart, 220, 220 * MM_PER_SECOND]);
+}
+
+test("last session on Live is the session Activity lists: same start, same distance, same length", async ({ page }) => {
+  test.setTimeout(90_000);
+  // The walker is where it is about noon now, so the session, which ended three minutes ago, is
+  // today's whatever the real time of day.
+  const zone = zoneWhereTheHourIs(12);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  await lastSessionOnBothPages(page, zone, now - 400_000, false);
+});
+
+test("just after the walker's midnight, a last session that started yesterday says so on one line, and is the session Activity lists", async ({ page }) => {
+  test.setTimeout(90_000);
+  // QA, 2026-12-30: just after the walker's local midnight the note gained "yesterday" and took
+  // two lines of the tile. Here the walker is where midnight was less than an hour ago (at most
+  // an hour and a few seconds if the hour turns while this runs), and its last session began
+  // 4 minutes 40 seconds before that midnight and ended a minute before it.
+  const zone = zoneWhereTheHourIs(0);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(new Date(now)).map((x) => [x.type, Number(x.value)]));
+  expect(parts.hour, `it is hour ${parts.hour} in ${zone}`).toBeLessThanOrEqual(1);
+  const midnight = now - (parts.hour * 3600 + parts.minute * 60 + parts.second) * 1000;
+  const lastStart = midnight - 280_000;
+  expect(localDate(lastStart, zone)).not.toBe(localDate(now, zone));
+  await lastSessionOnBothPages(page, zone, lastStart, true);
 });
 
 test("the first ten seconds of a walk: this session counts up from the first second, is marked as under 10 s, and never steps back when it becomes a session", async ({ page }) => {

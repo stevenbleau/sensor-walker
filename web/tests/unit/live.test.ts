@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { secondPoints, type SampleRow } from "../../src/lib/aggregate";
 import { lengthText } from "../../src/lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, sessionInProgress, sessionLabel, sessionMeaning, sessionNote, sessionOf, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, runs, sessionInProgress, sessionLabel, sessionMeaning, sessionNote, sessionNoteFull, sessionOf, trailingSpeedMmPerS, walkInProgress, windowDistanceMm, zeroScale,
   type LiveRow,
 } from "../../src/lib/live";
 
@@ -62,6 +62,16 @@ describe("the session", () => {
     expect([sessionLabel(open, true), sessionNote(open, true, "5:31 pm", 10)]).toEqual(["This session", "since 5:31 pm"]);
     // Over: the label says so, with its start and its length to the second (220 s).
     expect([sessionLabel(ended, false), sessionNote(ended, false, "5:31 pm", 10)]).toEqual(["Last session", "5:31 pm, 3 min 40 s"]);
+    // Over, and it began before today (seen just after midnight): the day and the start, and no
+    // length, so that it stays on one line of the tile. The full text keeps the length.
+    expect(sessionNote(ended, false, "11:55 pm", 10, "yesterday")).toBe("yesterday 11:55 pm");
+    expect(sessionNote(ended, false, "8:12 am", 10, "Dec 20,")).toBe("Dec 20, 8:12 am");
+    expect(sessionNote(ended, false, "5:31 pm", 10, null)).toBe("5:31 pm, 3 min 40 s");
+    expect(sessionNoteFull(ended, false, "Yesterday 11:55 pm")).toBe("Yesterday 11:55 pm, 3 min 40 s");
+    expect(sessionNoteFull(ended, false, "Today 5:31 pm")).toBe("Today 5:31 pm, 3 min 40 s");
+    // Going on across midnight: it is going on now, so the day is not said.
+    expect(sessionNote(open, true, "11:58 pm", 10, "yesterday")).toBe("since 11:58 pm");
+    expect([sessionNoteFull(open, true, "Yesterday 11:58 pm"), sessionNoteFull(starting, true, "Today 5:41 pm"), sessionNoteFull(null, false, null)]).toEqual([null, null, null]);
     // Going on by the database's word, but the reading is old: not called "this session".
     expect(sessionLabel(open, false)).toBe("Last session");
     // Nothing recorded yet: the label stays, there is no note, and the rule is said once.

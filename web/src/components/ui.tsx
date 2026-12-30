@@ -30,12 +30,12 @@ export function Metric({ value, unit, size = "md", testId, raw, tag }: {
   );
 }
 
-export function Stat({ label, value, unit, testId, raw, note, noteTestId, tag }: { label: string; value: string; unit?: string; testId?: string; raw?: number | null; note?: string; noteTestId?: string; tag?: string }) {
+export function Stat({ label, value, unit, testId, raw, note, noteTestId, noteTitle, tag }: { label: string; value: string; unit?: string; testId?: string; raw?: number | null; note?: string; noteTestId?: string; noteTitle?: string; tag?: string }) {
   return (
     <div className="stat">
       <h3 className="stat-label">{label}</h3>
       <Metric value={value} unit={unit} size="sm" testId={testId} raw={raw} tag={tag} />
-      {note && <p className="stat-note" data-testid={noteTestId}>{note}</p>}
+      {note && <p className="stat-note" data-testid={noteTestId} title={noteTitle}>{note}</p>}
     </div>
   );
 }
