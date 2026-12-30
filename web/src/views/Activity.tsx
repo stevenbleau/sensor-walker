@@ -18,7 +18,7 @@ import {
 } from "../lib/activity";
 import {
   activityTimeText, bucketLabel, bucketLongLabel, distanceListText, distanceUnitFor, durationText, fmtActivityTime, fmtDay, fmtDistance, fmtDuration, fmtLb,
-  fmtMonthDay, fmtRange, fmtSpeed, fmtTime, fmtWeekday, periodPhrase, periodTitle, relativeName, sessionCountText,
+  fmtMonthDay, lengthText, fmtRange, fmtSpeed, fmtTime, fmtWeekday, periodPhrase, periodTitle, relativeName, sessionCountText,
 } from "../lib/format";
 import { inRange, type PeriodKind, type Range } from "../lib/periods";
 import type { DateStr } from "../lib/tz";
@@ -254,7 +254,7 @@ export function SessionsCard({ date, sessions, hasData, wide = false }: { date: 
             {sessions.map((s) => (
               <li key={s.id} className="session-row" data-testid="session-row" data-seconds={s.walkingSeconds}>
                 <span className="session-start"><span className="sr-only">Started </span>{fmtTime(s.startMs, walker.time_zone)}</span>
-                <span className="session-length" data-col="length" data-value={s.walkingSeconds}><span className="sr-only">, length </span>{durationText(s.walkingSeconds)}</span>
+                <span className="session-length" data-col="length" data-value={s.walkingSeconds}><span className="sr-only">, length </span>{lengthText(s.walkingSeconds)}</span>
                 <span className="session-sub">
                   <span data-col="distance" data-value={s.distanceMm}><span className="sr-only">, distance </span>{distanceListText(s.distanceMm, unit)}</span>
                   <span data-col="speed" data-value={sessionSpeedMmPerS(s) ?? ""}><span className="sr-only">, average speed </span>{fmtSpeed(sessionSpeedMmPerS(s))} mph</span>

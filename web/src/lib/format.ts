@@ -71,6 +71,18 @@ export const durationText = (seconds: number) => {
 };
 
 /**
+ * One session's length, to the second: "40 s", "3 min 40 s", "3 min", "1 h 2 min 5 s". The rows of
+ * a day's sessions use it, so that they visibly add up to the day's walking time, and so does the
+ * Live page's last session.
+ */
+export function lengthText(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return [h ? `${h} h` : "", m ? `${m} min` : "", s % 60 || s === 0 ? `${s % 60} s` : ""].filter(Boolean).join(" ");
+}
+
+/**
  * Time of activity for a period, as hours and minutes: "1 h 12 min", "8 min", "2 h"; under a
  * minute "under 1 min"; nothing at all "0 min". Seconds are never shown: a period's total is not
  * known to the second in any way that matters.

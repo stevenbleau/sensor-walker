@@ -43,6 +43,21 @@ function activityTime(seconds: number): string {
 }
 const sessionsText = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "session" : "sessions"}`;
 /** "8:12 am" in the walker's time zone. */
+/** One session's length to the second, by hand: "40 s", "3 min 40 s", "3 min", "1 h 2 min 5 s". */
+function rowLength(seconds: number): string {
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), sec = seconds % 60;
+  const parts: string[] = [];
+  if (h) parts.push(`${h} h`);
+  if (m) parts.push(`${m} min`);
+  if (sec || seconds === 0) parts.push(`${sec} s`);
+  return parts.join(" ");
+}
+/** Such a text read back into seconds: what a person adding up the rows would get. */
+function secondsShown(text: string): number {
+  const part = (unit: string) => Number(new RegExp(`(\\d+) ${unit}\\b`).exec(text)?.[1] ?? 0);
+  return part("h") * 3600 + part("min") * 60 + part("s");
+}
+
 function startTime(iso: string): string {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: ZONE(), hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(new Date(iso));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
@@ -99,7 +114,7 @@ async function expectSessions(page: Page, walks: ManifestWalk[]) {
   for (const [i, w] of walks.entries()) {
     const row = rows.nth(i);
     await expect(row.locator(".session-start")).toHaveText(ends(startTime(w.started_at)));
-    await expect(row.locator("[data-col=length]")).toHaveText(ends(duration(w.walking_seconds)));
+    await expect(row.locator("[data-col=length]")).toHaveText(ends(rowLength(w.walking_seconds)));
     expect(await num(row.locator("[data-col=length]"))).toBe(w.walking_seconds);
     await expect(row.locator("[data-col=distance]")).toHaveText(ends(inList(w.distance_mm, unit)));
     const mph = (w.distance_mm / w.walking_seconds) * 3600 / 1_609_344;
@@ -257,6 +272,17 @@ test("a day: the headline time is the sum of the listed sessions' lengths, the c
   expect(lengths.reduce((a, b) => a + b, 0)).toBe(await num(page.getByTestId("activity-time")));
   expect(lengths.length).toBe(await num(page.getByTestId("stat-sessions")));
   expect(lengths.length).toBe(await num(page.getByTestId("activity-count")));
+  // The same from the words on the screen (Steven, 2026-12-29: rows rounded to minutes showed 18 min
+  // under a 20 min headline). Each row's length is written to the second, so the rows as READ add
+  // up to the headline's seconds, and the headline's hours and minutes are that sum's.
+  const written = await rows.locator("[data-col=length]").evaluateAll((els) => els.map((el) => (el.textContent ?? "").replace(/^.*length /, "")));
+  for (const text of written) expect(text).toMatch(/^(\d+ h)?( ?\d+ min)?( ?\d+ s)?$/);
+  const read = written.map(secondsShown);
+  expect(read).toEqual(lengths);
+  expect(read.some((x) => x % 60 !== 0), "a day whose rows are not all whole minutes, so rounding would show").toBe(true);
+  const total = read.reduce((a, b) => a + b, 0);
+  expect(total).toBe(await num(page.getByTestId("activity-time")));
+  await expect(page.getByTestId("activity-time").locator("xpath=..")).toHaveText(activityTime(total).replace(/ (min|h)$/, "$1"));
 
   // And it is the manifest's day.
   await expectHeadline(page, e);

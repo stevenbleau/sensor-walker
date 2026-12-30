@@ -1,8 +1,9 @@
 // The Live page (Steven, 2026-12-29): what the walker is reading right now, a second at a time.
 // The page asks the database once a second while the tab is in view (docs/web.md says why this and
 // not a push channel), stops when the tab is hidden and reads everything again when it comes back.
-// The status card is first. "This session" is the distance since the walker woke, always in feet. Three charts cover the last two minutes: distance, speed, weight (the
-// order of the metric switch on Trends).
+// The status card is first. "This session" is the distance of the current session, always in feet:
+// a session is what Activity lists, one stored walk (docs/web.md). Three charts cover the last two
+// minutes: distance, speed, weight (the order of the metric switch on Trends).
 // Ages come from the database's clock, never this device's. A reading is shown as current only
 // while it is a few seconds old; after that every number is marked as the last known reading.
 // Nothing here says what a number means: no advice, no judgment.
@@ -17,7 +18,7 @@ import { fetchLiveFeed } from "../data/queries";
 import { secondPoints, type SampleRow } from "../lib/aggregate";
 import { DASH, distanceIn, distanceTextIn, distanceUnitFor, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, SESSION_MEANING, sessionInProgress, sessionNote as sessionNoteText, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, sessionInProgress, sessionLabel, sessionMeaning, sessionNote as sessionNoteText, sessionOf, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
   type LiveFeed, type LiveState,
 } from "../lib/live";
 
@@ -137,11 +138,11 @@ export function LivePage() {
   const walk = walkInProgress(feed.walk, live, feed.walk_gap_seconds);
   const walkDistance = fmtDistance(walk ? walk.distance_mm : null);
 
-  // ---- the session: the walker's time awake, every walk in it. Always in feet.
-  const session = feed.session ?? null;
+  // ---- the session: the current or latest one under the rule of a stored walk. Always in feet.
+  const session = sessionOf(feed);
   const sessionNow = sessionInProgress(session, state);
   const clock = (iso: string) => fmtWhen(Date.parse(iso), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday");
-  const sessionNote = sessionNoteText(session, sessionNow, session ? clock(session.started_at) : null, session?.ended_at ? clock(session.ended_at) : null);
+  const sessionNote = sessionNoteText(session, sessionNow, session ? clock(session.startedAt) : null, appConfig.min_walk_seconds);
 
   // ---- the last two minutes
   const fromMs = serverNowMs - config.liveWindowSeconds * 1000;
@@ -220,8 +221,8 @@ export function LivePage() {
         <div className="stats live-stats" data-testid="live-stats">
           <Stat label="Speed" value={fmtSpeed(speed)} unit={speed === null ? undefined : "mph"} testId="live-speed" raw={speed === null ? null : mmPerSToMph(speed)} />
           <Stat
-            label={session && !sessionNow ? "Last session" : "This session"} value={session ? feetText(session.distance_mm, config.mmPerFoot) : DASH}
-            unit={session ? "ft" : undefined} testId="live-session-distance" raw={session ? session.distance_mm : null}
+            label={sessionLabel(session, sessionNow)} value={session ? feetText(session.distanceMm, config.mmPerFoot) : DASH}
+            unit={session ? "ft" : undefined} testId="live-session-distance" raw={session ? session.distanceMm : null}
             note={sessionNote ?? undefined} noteTestId="live-session-note"
           />
           <Stat
@@ -231,7 +232,7 @@ export function LivePage() {
           <Stat label="Walking time" value={walk ? clockText(walk.walking_seconds) : DASH} testId="live-walk-time" raw={walk ? walk.walking_seconds : null} />
           {/* One short line, and only when there is something to say: the numbers are old, or there is no session yet. */}
           {(!current && lastKnown) || !session ? (
-            <p className="stats-note" data-testid="live-stats-note">{!current && lastKnown ? `${lastKnown}.` : SESSION_MEANING}</p>
+            <p className="stats-note" data-testid="live-stats-note">{!current && lastKnown ? `${lastKnown}.` : sessionMeaning(Number(feed.walk_gap_seconds), appConfig.min_walk_seconds)}</p>
           ) : null}
         </div>
 

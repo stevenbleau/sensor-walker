@@ -4,6 +4,7 @@
 // seconds (sums first, divide last); a walk ends after the walk gap with no walking.
 
 import type { SampleRow, SecondPoint } from "./aggregate";
+import { lengthText } from "./format";
 
 /** public.walker_live: the newest reading a walker sent (docs/database.md). */
 export interface LiveRow {
@@ -32,11 +33,13 @@ export interface LiveToday {
 }
 
 /**
- * One stretch of the walker being awake (docs/database.md): from its latest wake or boot (or its
- * first reading after the last sleep) to its sleep. It can hold several walks and the pauses
- * between them. `ended_at` is null until the walker goes to sleep.
+ * `live_feed`'s `session` (docs/database.md): the walker's current or latest session under the one
+ * rule, the rule of a stored walk and of Activity. `ended_at` is null while a walking second now
+ * would still join it. `walking_seconds` and `counted` came with that rule
+ * (20261229000011_live_session_rule.sql); a database from before it sends neither, and its
+ * `session` was something else (the time awake).
  */
-export interface LiveSession { started_at: string; ended_at: string | null; distance_mm: number }
+export interface LiveSession { started_at: string; ended_at: string | null; distance_mm: number; walking_seconds?: number; counted?: boolean }
 
 /** What public.live_feed returns. */
 export interface LiveFeed {
@@ -80,31 +83,68 @@ export function agoWords(seconds: number): string {
 
 /**
  * The session's distance is always in feet: whole feet with a thousands separator ("1,204"),
- * never switched to miles, so the number only ever counts up while the walker is awake.
+ * never switched to miles, so the number only ever counts up while the session goes on.
  */
 export function feetText(mm: number, mmPerFoot: number): string {
   return Math.round(Math.max(0, mm) / mmPerFoot).toLocaleString("en-US");
 }
 
-/**
- * Whether the session is going on now: the reading is current and the walker has not gone to sleep
- * since the session started. Otherwise its number is the last session's and is marked as last known.
- */
-export const sessionInProgress = (session: LiveSession | null, state: LiveState) => !!session && session.ended_at === null && isCurrent(state);
-
-/**
- * A few words under the session number that say what it counts, so it is not mistaken for "This walk":
- * the walker's time awake. `started` and `ended` are clock times as text. Short enough for a stat
- * tile on a phone.
- */
-export function sessionNote(session: LiveSession | null, inProgress: boolean, started: string | null, ended: string | null): string | null {
-  if (!session || !started) return null;
-  if (inProgress) return `awake since ${started}`;
-  return ended ? `${started} to ${ended}` : `from ${started}`;
+/** The session the page shows. */
+export interface ShownSession {
+  startedAt: string;
+  /** Null while it is going on: a walking second now would still join it. */
+  endedAt: string | null;
+  distanceMm: number;
+  /** Its length: its walking seconds. */
+  walkingSeconds: number;
+  /** False for the first seconds of a walk, which are not a session yet (under the minimum length). */
+  counted: boolean;
 }
 
-/** Said once under the stats when there is no session to show. */
-export const SESSION_MEANING = "A session is the walker's time awake.";
+/**
+ * The session to show, under the one rule (docs/web.md, "This session"): walking with pauses
+ * under the walk gap is one session, and it takes the minimum length to be one. The database
+ * works it out from the stored walks.
+ * A database from before that rule sends a `session` that means the time awake. That one is not
+ * shown: the same rule is applied here to the latest stored walk, which the older answer also
+ * carries. Only the first seconds of a walk are missing then (the number stays on the last
+ * session until the walk is stored).
+ */
+export function sessionOf(feed: Pick<LiveFeed, "session" | "walk" | "walk_gap_seconds" | "server_now">): ShownSession | null {
+  const s = feed.session;
+  if (s && typeof s.walking_seconds === "number") {
+    return { startedAt: s.started_at, endedAt: s.ended_at, distanceMm: Number(s.distance_mm), walkingSeconds: s.walking_seconds, counted: s.counted !== false };
+  }
+  const w = feed.walk;
+  if (!w) return null;
+  const going = Date.parse(feed.server_now) - Date.parse(w.ended_at) <= Number(feed.walk_gap_seconds) * 1000;
+  return { startedAt: w.started_at, endedAt: going ? null : w.ended_at, distanceMm: Number(w.distance_mm), walkingSeconds: Number(w.walking_seconds), counted: true };
+}
+
+/**
+ * Whether the session is going on now: the reading is current and the walk gap has not passed
+ * since its last walking second. Otherwise its number is the last session's.
+ */
+export const sessionInProgress = (session: ShownSession | null, state: LiveState) => !!session && session.endedAt === null && isCurrent(state);
+
+/** "This session" while it is going on, and for the first seconds of a walk; "Last session" once it is over. */
+export const sessionLabel = (session: ShownSession | null, inProgress: boolean) => (session && session.counted && !inProgress ? "Last session" : "This session");
+
+/**
+ * A few words under the session number. Going on: when it started. Over: when it started and its
+ * length. The first seconds of a walk: that it is under the minimum length so far, because it is
+ * not a session yet. `started` is a clock time as text. Short enough for a stat tile on a phone.
+ */
+export function sessionNote(session: ShownSession | null, inProgress: boolean, started: string | null, minSeconds: number): string | null {
+  if (!session || !started) return null;
+  if (!session.counted) return `under ${minSeconds} s so far`;
+  if (inProgress) return `since ${started}`;
+  return `${started}, ${lengthText(session.walkingSeconds)}`;
+}
+
+/** The one rule, said once under the stats when there is no session to show. */
+export const sessionMeaning = (walkGapSeconds: number, minSeconds: number) =>
+  `A session is ${minSeconds} s or more of walking, with pauses under ${walkGapSeconds} s.`;
 
 /** Walking time as a running clock: 0:45, 12:05, 1:02:09. */
 export function clockText(seconds: number): string {

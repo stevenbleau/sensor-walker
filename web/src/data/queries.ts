@@ -49,10 +49,10 @@ export async function fetchWalkers(): Promise<Walker[]> {
   return one(await supabase.from("walkers").select(WALKER_COLUMNS).order("label"));
 }
 
-export interface AppConfig { enough_data_minutes: number; sample_retention_days: number; moving_window_seconds: number }
+export interface AppConfig { enough_data_minutes: number; sample_retention_days: number; moving_window_seconds: number; min_walk_seconds: number }
 
 export async function fetchAppConfig(): Promise<AppConfig> {
-  return one(await supabase.from("app_config").select("enough_data_minutes,sample_retention_days,moving_window_seconds").single());
+  return one(await supabase.from("app_config").select("enough_data_minutes,sample_retention_days,moving_window_seconds,min_walk_seconds").single());
 }
 
 const SUMS = "active_seconds,walking_seconds,weight_sum_left_lb,weight_sum_right_lb,peak_weight_lb,distance_mm";
