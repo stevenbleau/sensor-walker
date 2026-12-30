@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1420 200 950 1740">
+  <title>A two-wheel folding walker, seen from the side</title>
+  <!-- Drawn for the simulator window in the coordinates, colours and stroke weights of man.svg
+       (the greys and the 23.5 stroke are those of the drawing's own cane and poles).
+       One side frame; scene.js draws it twice: the far side behind the man, the near side in front.
+       Front leg on a wheel of about 5 inches, plain back leg on a rubber tip (plan section 4). -->
+  <g id="walker_side">
+    <g class="wheel">
+      <circle cx="2226" cy="1815.4" r="62" fill="#353535"/>
+      <circle cx="2226" cy="1815.4" r="37" fill="#a7a8a7"/>
+      <circle cx="2226" cy="1792.4" r="7.5" fill="#353535"/>
+      <circle cx="2245.9" cy="1826.9" r="7.5" fill="#353535"/>
+      <circle cx="2206.1" cy="1826.9" r="7.5" fill="#353535"/>
+    </g>
+    <line x1="1881" y1="1470" x2="2168" y2="1470" fill="none" stroke="#a7a8a7" stroke-width="16" stroke-linecap="round"/>
+    <line x1="1873" y1="1640" x2="1863" y2="1846" fill="none" stroke="#a7a8a7" stroke-width="16" stroke-linecap="round"/>
+    <line x1="2196" y1="1640" x2="2226" y2="1815.4" fill="none" stroke="#a7a8a7" stroke-width="16" stroke-linecap="round"/>
+    <path d="M1873,1640L1902,1042Q1904,1004,1942,1004L2052,1004Q2090,1004,2096,1042L2196,1640" fill="none" stroke="#a7a8a7" stroke-width="23.5" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10"/>
+    <line x1="1874" y1="1622" x2="1872.4" y2="1654" fill="none" stroke="#999" stroke-width="30" stroke-linecap="round"/>
+    <line x1="2193.3" y1="1624" x2="2198.7" y2="1656" fill="none" stroke="#999" stroke-width="30" stroke-linecap="round"/>
+    <line x1="1863.6" y1="1836" x2="1862.4" y2="1861" fill="none" stroke="#353535" stroke-width="32" stroke-linecap="round"/>
+    <circle cx="2226" cy="1815.4" r="12" fill="#999"/>
+    <line x1="1926" y1="1004" x2="2058" y2="1004" fill="none" stroke="#353535" stroke-width="34" stroke-linecap="round"/>
+  </g>
+</svg>
