@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { definitions, device as deviceCfg, gui as guiCfg, live as liveCfg } from "../../config.mjs";
-import { errorWords, GuiControl, guiView, SessionMeter } from "../../lib/gui-control.mjs";
+import { errorWords, GuiControl, guiView, SessionMeter, timeLeftWords } from "../../lib/gui-control.mjs";
 import { guiOptions, liveLink } from "../../lib/gui-options.mjs";
 import { LiveDevice, livePhysical, liveReading, loopPlan } from "../../lib/live-device.mjs";
 import { LiveRunner } from "../../lib/live-runner.mjs";
@@ -19,10 +19,10 @@ const cfg = { ...deviceCfg, firmware: liveCfg.firmware, maxSamplesPerUpload: liv
 const at = (s) => START + s * 1000;
 
 /** The window's device, its control, and a server that accepts everything and keeps what it got. */
-function rig({ limitMinutes = null, wheelSensors = 2 } = {}) {
+function rig({ limitMinutes = null, wheelSensors = 2, where = { kind: "local", address: "the local stack", liveUrl: guiCfg.localLiveUrl, assumedCount: false } } = {}) {
   const control = new GuiControl({ liveCfg, startMs: START, wheelSensors, limitMinutes });
   const device = new LiveDevice({ cfg, defs: definitions, physical: (t) => control.physical(t) });
-  const meter = new SessionMeter({ distancePerCountMm: 50, wheelSensors, speedWindowSeconds: guiCfg.speedWindowSeconds });
+  const meter = new SessionMeter({ distancePerCountMm: 50, wheelSensors, speedWindowSeconds: guiCfg.speedWindowSeconds, walkGapSeconds: definitions.walkGapSeconds, minWalkSeconds: definitions.minWalkSeconds });
   const uploads = [];
   let now = START;
   const runner = new LiveRunner({
@@ -31,7 +31,6 @@ function rig({ limitMinutes = null, wheelSensors = 2 } = {}) {
     skipUpload: (d) => control.silent(d, now),
     onTick: (d) => meter.after(d),
   });
-  const where = { kind: "local", address: "the local stack", liveUrl: guiCfg.localLiveUrl, assumedCount: false };
   return {
     control, device, meter, runner, uploads,
     /** Runs the seconds from..to (to not included), one upload a second as the command does. */
@@ -174,7 +173,7 @@ test("a time limit: he stops, the walker goes to sleep, the uploads stop for goo
 test("a hosted project gets 15 minutes unless told otherwise; the local stack has no limit", () => {
   const read = () => "a".repeat(64);
   const opt = (argv, env = {}) => guiOptions(argv, env, read, guiCfg);
-  assert.deepEqual(opt([]), { target: { mode: "local", walkerId: null, minutes: null, wheelSensors: null }, open: true, where: { kind: "local", address: "the local stack", liveUrl: "http://localhost:5173/#/live", assumedCount: false }, limitMinutes: null });
+  assert.deepEqual(opt([]), { target: { mode: "local", walkerId: null, minutes: null, wheelSensors: null }, open: true, where: { kind: "local", address: "the local stack", liveUrl: "http://localhost:5173/#/live", assumedCount: false }, limitMinutes: null, noLimit: false });
   assert.equal(opt(["--minutes", "3", "--no-open"]).limitMinutes, 3);
   assert.equal(opt(["--no-open"]).open, false);
 
@@ -200,6 +199,90 @@ test("a hosted project gets 15 minutes unless told otherwise; the local stack ha
   assert.deepEqual(opt(["--help"]), { help: true });
 });
 
+test("--no-limit on a hosted project: it never ends by time, and the walker still sleeps and wakes by its own rules", async () => {
+  const read = () => "a".repeat(64);
+  const HOSTED = ["--url", "https://abcdefghijklmnopqrst.supabase.co", "--token-file", "t"];
+  const options = guiOptions([...HOSTED, "--no-limit"], {}, read, guiCfg);
+  assert.deepEqual([options.limitMinutes, options.noLimit, options.where.kind], [null, true, "hosted"]);
+
+  // A day and a bit of the window left open, as the command runs it: 26 hours of seconds.
+  const gui = rig({ limitMinutes: options.limitMinutes, where: { ...options.where, noLimit: options.noLimit } });
+  const plan = loopPlan(liveCfg);
+  const seconds = 26 * 3600;
+  await gui.run(0, seconds);
+  assert.equal(gui.control.endMs, null);
+  for (const s of [0, 899, 900, 901, 3600, 86_400, seconds - 1]) assert.equal(gui.control.expired(at(s)), false, `second ${s}`);
+  assert.equal(gui.control.silent(gui.device, at(seconds)), false);
+  // It is still the loop, to the last second: exactly what the device with no window sends.
+  const plain = new LiveDevice({ cfg, defs: definitions, physical: (t) => livePhysical(liveCfg, START, t, 2) });
+  const expected = [];
+  for (let s = 0; s < seconds; s++) {
+    plain.tick(at(s));
+    const body = plain.takeUpload(at(s));
+    if (body) { expected.push({ s, body }); plain.confirm(body); }
+  }
+  assert.deepEqual(gui.uploads.length, expected.length);
+  assert.deepEqual(gui.uploads.at(-1), expected.at(-1));
+  assert.ok(gui.uploads.at(-1).s >= seconds - plan.seconds, "uploads went on to the end");
+  // By the device's own rules: every loop it says it is asleep once, sends nothing while asleep,
+  // and wakes with a wake event at the next wheel count.
+  const loops = Math.floor(seconds / plan.seconds);
+  const sleeps = gui.uploads.filter((u) => u.body.now.sleeping).length;
+  const wakes = gui.uploads.flatMap((u) => u.body.events).filter((e) => e.type === "wake").length;
+  assert.ok(loops >= 200, `${loops} loops`);
+  assert.ok(sleeps >= loops - 1 && sleeps <= loops + 1, `${sleeps} sleeps in ${loops} loops`);
+  assert.ok(wakes >= loops - 1 && wakes <= loops + 1, `${wakes} wakes in ${loops} loops`);
+  assert.ok(gui.uploads.length < seconds, "nothing is sent while it sleeps");
+  // The button and the switch keep working after any length of time.
+  assert.equal(gui.control.apply("stop", at(seconds), 15), true);
+  assert.equal(gui.control.apply("auto", at(seconds + 1), 15), true);
+  // There is no time to add to.
+  assert.equal(gui.control.apply("extend", at(seconds + 2), 15), false);
+
+  // The window: "No time limit" where the countdown is, and nothing for a button to say.
+  const v = gui.view(seconds - 1);
+  assert.deepEqual(v.limit, { none: true, words: "No time limit" });
+  assert.equal(v.mode, "auto");
+  // The local stack with no limit is as it was: no row at all.
+  assert.equal(rig().view(10).limit, null);
+  assert.equal(guiOptions(["--no-limit"], {}, read, guiCfg).noLimit, false);
+  assert.equal(guiOptions(["--no-limit"], {}, read, guiCfg).limitMinutes, null);
+  // Without the option a hosted project keeps its 15 minutes.
+  assert.deepEqual([guiOptions(HOSTED, {}, read, guiCfg).limitMinutes, guiOptions(HOSTED, {}, read, guiCfg).noLimit], [15, false]);
+});
+
+test("--no-limit together with --minutes is refused, on a hosted project and on the local stack", () => {
+  const read = () => "a".repeat(64);
+  const HOSTED = ["--url", "https://abcdefghijklmnopqrst.supabase.co", "--token-file", "t"];
+  for (const argv of [
+    [...HOSTED, "--no-limit", "--minutes", "30"],
+    [...HOSTED, "--minutes=30", "--no-limit"],
+    ["--minutes", "5", "--no-limit"],
+  ]) assert.throws(() => guiOptions(argv, {}, read, guiCfg), /--no-limit and --minutes cannot be used together/, argv.join(" "));
+});
+
+test("the countdown's words: a clock under an hour, hours and minutes from an hour up, and the button still adds time", async () => {
+  assert.deepEqual([0, 59, 60, 899, 3599].map((s) => timeLeftWords(s, false)), ["Time left 0:00", "Time left 0:59", "Time left 1:00", "Time left 14:59", "Time left 59:59"]);
+  // From an hour up: never "600:00".
+  assert.deepEqual([3600, 3659, 3660, 35_999, 36_000, 86_400, 172_799].map((s) => timeLeftWords(s, false)),
+    ["Time left 1 h 0 min", "Time left 1 h 0 min", "Time left 1 h 1 min", "Time left 9 h 59 min", "Time left 10 h 0 min", "Time left 24 h 0 min", "Time left 47 h 59 min"]);
+  assert.equal(timeLeftWords(0, true), "Time is up");
+  assert.equal(timeLeftWords(null, false), "No time limit");
+
+  // --minutes 600 on a hosted project: ten hours, read as hours and minutes; "15 more minutes" adds to it.
+  const read = () => "a".repeat(64);
+  const options = guiOptions(["--url", "https://abcdefghijklmnopqrst.supabase.co", "--token-file", "t", "--minutes", "600"], {}, read, guiCfg);
+  assert.deepEqual([options.limitMinutes, options.noLimit], [600, false]);
+  const gui = rig({ limitMinutes: options.limitMinutes, where: { ...options.where, noLimit: options.noLimit } });
+  await gui.run(0, 61);
+  assert.deepEqual([gui.view(0).limit.words, gui.view(60).limit.words, gui.view(60).limit.none], ["Time left 10 h 0 min", "Time left 9 h 59 min", undefined]);
+  assert.equal(gui.control.apply("extend", at(60), guiCfg.extendMinutes), true);
+  assert.deepEqual([gui.view(60).limit.words, gui.view(60).limit.secondsLeft, gui.view(60).limit.extendMinutes], ["Time left 10 h 14 min", 36_000 - 60 + 900, 15]);
+  // At the end it still ends: he stops, the words say so.
+  assert.equal(gui.control.expired(at(36_900)), true);
+  assert.equal(gui.view(36_900).limit.words, "Time is up");
+});
+
 // ---------------------------------------------------------------- 4. the numbers shown
 
 test("the window's numbers are the device's own readings: weight, speed, the session's feet", async () => {
@@ -208,8 +291,8 @@ test("the window's numbers are the device's own readings: weight, speed, the ses
   const v = gui.view(59), now = gui.during(59).now;
   assert.deepEqual([v.leftLb, v.rightLb], [now.l, now.r], "left and right are the reading that was uploaded");
   assert.deepEqual([v.state, v.moving, v.handsOn, v.inUse, v.asleep, v.simulated], ["walking", true, true, true, false, true]);
-  // The session: every sample uploaded since the device was switched on, both wheels' counts
-  // averaged, 50 mm a count, in feet. Worked out here from what the server got.
+  // The session: one walk so far, so every sample uploaded, both wheels' counts averaged,
+  // 50 mm a count, in feet. Worked out here from what the server got.
   const samples = gui.uploads.flatMap((u) => u.body.samples);
   assert.equal(samples.length, 60);
   const mm = samples.reduce((a, s) => a + ((s.lc + s.rc) / 2) * 50, 0);
@@ -232,12 +315,83 @@ test("the window's numbers are the device's own readings: weight, speed, the ses
   const asleep = gui.view(329);
   assert.deepEqual([asleep.state, asleep.asleep, asleep.leftLb, asleep.rightLb, asleep.speedMph, asleep.moving, asleep.handsOn], ["asleep", true, null, null, null, false, false]);
   assert.equal(asleep.sessionFeet, Math.round(all / 304.8));
-  // A wake starts a new session from zero.
+  assert.equal(asleep.sessionLabel, "Last session");
+  // Walking again, long after the walk gap: a new session from zero.
   gui.control.start(at(329.8));
   await gui.run(330, 334);
   const fresh = gui.uploads.filter((u) => u.s >= 330).flatMap((u) => u.body.samples).reduce((a, s) => a + ((s.lc + s.rc) / 2) * 50, 0);
   assert.equal(gui.view(333).sessionFeet, Math.round(fresh / 304.8));
   assert.ok(gui.view(333).sessionFeet < 12);
+  assert.equal(gui.view(333).sessionLabel, "This session");
+});
+
+test("the window's session is the Live page's: pauses under the walk gap join, a longer one ends it, under the minimum it is not one", async () => {
+  // The database's rule, worked here from what the server got, with nothing of the window's own
+  // code: a walking second is a sample with a wheel count in it or in the sample one second before;
+  // walking seconds at most 60 s apart are one session; under 10 of them is not a session.
+  const GAP = 60, MIN = 10;
+  assert.deepEqual([definitions.walkGapSeconds, definitions.minWalkSeconds], [GAP, MIN]);
+  function expected(gui, s) {
+    const samples = gui.uploads.filter((u) => u.s <= s).flatMap((u) => u.body.samples).map((x) => ({ t: Date.parse(x.t), mm: ((x.lc + x.rc) / 2) * 50, counted: x.lc > 0 || x.rc > 0 }));
+    const counted = new Set(samples.filter((x) => x.counted).map((x) => x.t));
+    const walking = samples.filter((x) => counted.has(x.t) || counted.has(x.t - 1000));
+    const groups = [];
+    for (const w of walking) {
+      const g = groups.at(-1);
+      if (g && w.t - g.lastT <= GAP * 1000) { g.mm += w.mm; g.seconds += 1; g.lastT = w.t; } else groups.push({ mm: w.mm, seconds: 1, lastT: w.t });
+    }
+    const newest = groups.at(-1);
+    if (newest && at(s) - newest.lastT <= GAP * 1000) return [Math.round(newest.mm / 304.8), "This session"];
+    const over = groups.filter((g) => g.seconds >= MIN).at(-1);
+    return over ? [Math.round(over.mm / 304.8), "Last session"] : [0, "This session"];
+  }
+  const gui = rig();
+  const shown = (s) => [gui.view(s).sessionFeet, gui.view(s).sessionLabel];
+  const check = (s, what) => assert.deepEqual(shown(s), expected(gui, s), `${what} (second ${s})`);
+
+  assert.deepEqual(shown(0), [0, "This session"]);
+  // Walk 20 s, hands off 40 s, walk 20 s: one session, and it never stops being "this session".
+  gui.control.start(at(0));
+  await gui.run(0, 20);
+  check(19, "walking");
+  gui.control.stop(at(19.5));
+  await gui.run(20, 60);
+  for (const s of [25, 40, 59]) { check(s, "paused under the gap"); assert.equal(shown(s)[1], "This session"); }
+  const first = shown(59)[0];
+  gui.control.start(at(59.5));
+  await gui.run(60, 80);
+  check(79, "walking again inside the gap");
+  assert.ok(shown(79)[0] > first + 20, "the same session went on: more feet, not from zero");
+
+  // Hands off for good. The last walking second is second 80 (the wheels' last count is in second
+  // 79, and the second after it still counts as walking). 60 s later it is still this session; 61 s later it is the last one.
+  gui.control.stop(at(79.5));
+  await gui.run(80, 200);
+  const whole = shown(100)[0];
+  for (const s of [100, 139, 140]) { check(s, "inside the gap"); assert.deepEqual(shown(s), [whole, "This session"]); }
+  for (const s of [141, 160, 199]) { check(s, "after the gap"); assert.deepEqual(shown(s), [whole, "Last session"]); }
+
+  // A burst of 5 s: counted from its first second, from zero, as this session...
+  gui.control.start(at(199.5));
+  await gui.run(200, 205);
+  check(204, "a burst");
+  assert.equal(shown(204)[1], "This session");
+  assert.ok(shown(204)[0] > 0 && shown(204)[0] < whole);
+  // ...but it was under 10 s, so once the gap has passed the last session is the one before it.
+  gui.control.stop(at(204.5));
+  await gui.run(205, 300);
+  check(299, "a burst is not a session");
+  assert.deepEqual(shown(299), [whole, "Last session"]);
+
+  // The first ten seconds of a walk never step back.
+  gui.control.start(at(299.5));
+  let before = 0;
+  for (let s = 300; s < 315; s++) {
+    await gui.run(s, s + 1);
+    check(s, "the first seconds");
+    assert.ok(shown(s)[0] >= before && shown(s)[1] === "This session", `second ${s}`);
+    before = shown(s)[0];
+  }
 });
 
 test("standing with weight on the walker: in use, hands on, speed 0.0", async () => {
@@ -259,7 +413,7 @@ test("upload failures are put in plain words, and nothing in the view is a secre
   // A server that fails, then refuses: the view says so; samples wait.
   const control = new GuiControl({ liveCfg, startMs: START });
   const device = new LiveDevice({ cfg, defs: definitions, physical: (t) => control.physical(t) });
-  const meter = new SessionMeter({ distancePerCountMm: 50, wheelSensors: 2, speedWindowSeconds: 5 });
+  const meter = new SessionMeter({ distancePerCountMm: 50, wheelSensors: 2, speedWindowSeconds: 5, walkGapSeconds: definitions.walkGapSeconds, minWalkSeconds: definitions.minWalkSeconds });
   let answer = { status: 500, json: { error: "boom" } };
   const runner = new LiveRunner({ device, startMs: START, post: async () => answer, onTick: (d) => meter.after(d) });
   const where = { kind: "hosted", address: "https://abcdefghijklmnopqrst.supabase.co", liveUrl: null, assumedCount: true };
@@ -274,6 +428,6 @@ test("upload failures are put in plain words, and nothing in the view is a secre
   assert.equal(view(5).stopped, true);
   await runner.second(at(6));
   assert.equal(runner.sent, 6, "a refused token is not tried again");
-  assert.deepEqual(Object.keys(view(6)).sort(), ["asleep", "assumedCountMm", "error", "handsOn", "idleMinutes", "inUse", "inUseSeconds", "leftLb", "limit", "liveUrl", "mode", "moving", "rightLb", "sessionFeet", "simulated", "speedMph", "speedMps", "state", "stopped", "uploads", "walkingAsked", "where"]);
+  assert.deepEqual(Object.keys(view(6)).sort(), ["asleep", "assumedCountMm", "error", "handsOn", "idleMinutes", "inUse", "inUseSeconds", "leftLb", "limit", "liveUrl", "mode", "moving", "rightLb", "sessionFeet", "sessionLabel", "simulated", "speedMph", "speedMps", "state", "stopped", "uploads", "walkingAsked", "where"]);
   assert.deepEqual(view(6).where, { kind: "hosted", address: "https://abcdefghijklmnopqrst.supabase.co" });
 });

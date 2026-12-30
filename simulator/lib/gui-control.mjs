@@ -116,14 +116,17 @@ export class GuiControl {
 
 /**
  * The session's distance and the speed, added up from the samples the device records: the same
- * numbers it uploads. A session is one stretch of being awake, as on the Live page.
+ * numbers it uploads. A session is what it is on the Live page and in Activity (docs/web.md): one
+ * walk. Walking seconds at most `walkGapSeconds` apart are one session; a longer break ends it;
+ * under `minWalkSeconds` of walking it is not a session. The two values are the simulator's copies
+ * of app_config's (config.mjs, `definitions`): the device has no way to read the database.
  */
 export class SessionMeter {
-  constructor({ distancePerCountMm, wheelSensors, speedWindowSeconds }) {
-    Object.assign(this, { distancePerCountMm, wheelSensors, speedWindowSeconds });
-    this.distanceMm = 0;
+  constructor({ distancePerCountMm, wheelSensors, speedWindowSeconds, walkGapSeconds, minWalkSeconds }) {
+    Object.assign(this, { distancePerCountMm, wheelSensors, speedWindowSeconds, walkGapSeconds, minWalkSeconds });
+    this.current = null;       // the newest stretch of walking: {lastT, mm, seconds}
+    this.last = null;          // the latest stretch before it that was long enough to be a session
     this.recent = [];          // the last seconds' readings: {t, mm, moving}
-    this.wasAsleep = false;
     this.seen = 0;             // device.recorded when last looked
   }
 
@@ -133,17 +136,36 @@ export class SessionMeter {
 
   /** Call after every device.tick(). */
   after(device) {
-    if (this.wasAsleep && !device.asleep) this.distanceMm = 0;   // it woke: a new session
-    this.wasAsleep = device.asleep;
     const reading = device.reading;
     if (!reading || device.asleep) { this.recent = []; this.seen = device.recorded; return; }
     const recorded = device.recorded > this.seen;                // this second became a sample
     this.seen = device.recorded;
     const mm = recorded ? this.mmOf(reading) : 0;
-    this.distanceMm += mm;
-    this.recent.push({ t: reading.t, mm, moving: recorded && reading.moving });
+    const walking = recorded && reading.moving;                  // a walking second, as the database flags it
+    if (walking) {
+      if (!this.current || reading.t - this.current.lastT > this.walkGapSeconds * 1000) {
+        if (this.current && this.current.seconds >= this.minWalkSeconds) this.last = this.current;
+        this.current = { lastT: reading.t, mm: 0, seconds: 0 };
+      }
+      this.current.mm += mm;
+      this.current.seconds += 1;
+      this.current.lastT = reading.t;
+    }
+    this.recent.push({ t: reading.t, mm, moving: walking });
     const from = reading.t - (this.speedWindowSeconds - 1) * 1000;
     this.recent = this.recent.filter((s) => s.t >= from);
+  }
+
+  /**
+   * What the window shows at nowMs, as the Live page does: the stretch going on (also in its
+   * first seconds), else the last one that was a session, else nothing yet.
+   * @returns {{mm: number, going: boolean}}
+   */
+  shown(nowMs) {
+    const c = this.current;
+    if (c && nowMs - c.lastT <= this.walkGapSeconds * 1000) return { mm: c.mm, going: true };
+    const over = c && c.seconds >= this.minWalkSeconds ? c : this.last;
+    return over ? { mm: over.mm, going: false } : { mm: 0, going: true };
   }
 
   /**
@@ -171,8 +193,20 @@ export function errorWords(failure) {
 }
 
 /**
+ * The words where the countdown is. Under an hour a clock ("Time left 14:59"); from an hour up,
+ * hours and minutes ("Time left 9 h 59 min", never "599:59"); no limit at all says so.
+ * @param secondsLeft  null for no limit
+ */
+export function timeLeftWords(secondsLeft, expired) {
+  if (secondsLeft === null) return "No time limit";
+  if (expired) return "Time is up";
+  if (secondsLeft < 3600) return `Time left ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+  return `Time left ${Math.floor(secondsLeft / 3600)} h ${Math.floor((secondsLeft % 3600) / 60)} min`;
+}
+
+/**
  * Everything the page shows, as plain data. Nothing secret goes in: no token, no key.
- * @param where  {kind: "local" | "hosted", address, liveUrl, assumedCount}
+ * @param where  {kind: "local" | "hosted", address, liveUrl, assumedCount, noLimit?}
  */
 export function guiView({ nowMs, control, device, runner, meter, where, guiCfg, defs, deviceCfg }) {
   const r = device.reading;
@@ -181,6 +215,7 @@ export function guiView({ nowMs, control, device, runner, meter, where, guiCfg, 
   const speed = meter.speedMmPerSecond();
   const awake = !!r && !device.asleep;
   const moving = awake && (r.lc > 0 || r.rc > 0);
+  const session = meter.shown(nowMs);
   return {
     simulated: true,
     state: device.state(),                       // the device's own word for it
@@ -197,17 +232,23 @@ export function guiView({ nowMs, control, device, runner, meter, where, guiCfg, 
     speedMps: moving ? (speed ?? meter.mmOf(r)) / 1000 : 0,   // sets the stride rate
     idleMinutes: deviceCfg.sleepAfterIdleSeconds / 60,
     inUseSeconds: defs.inUseWindowSeconds,
-    sessionFeet: Math.round(meter.distanceMm / guiCfg.mmPerFoot),
+    sessionFeet: Math.round(session.mm / guiCfg.mmPerFoot),
+    sessionLabel: session.going ? "This session" : "Last session",
     where: { kind: where.kind, address: where.address },
     assumedCountMm: where.assumedCount ? meter.distancePerCountMm : null,
     liveUrl: where.liveUrl ?? null,
     uploads: { sent: runner.sent, failed: device.failed, waiting: device.queue.length },
     error: errorWords(runner.failure),
     stopped: runner.refused,
-    limit: control.endMs === null ? null : {
-      secondsLeft: Math.max(0, Math.ceil((control.endMs - nowMs) / 1000)),
-      expired,
-      extendMinutes: guiCfg.extendMinutes,
-    },
+    // A limit: the time left and the button for more. A hosted project with --no-limit: the row
+    // says so and has no button. The local stack with no limit: no row, as before.
+    limit: control.endMs === null
+      ? (where.noLimit ? { none: true, words: timeLeftWords(null, false) } : null)
+      : {
+        secondsLeft: Math.max(0, Math.ceil((control.endMs - nowMs) / 1000)),
+        expired,
+        extendMinutes: guiCfg.extendMinutes,
+        words: timeLeftWords(Math.max(0, Math.ceil((control.endMs - nowMs) / 1000)), expired),
+      },
   };
 }

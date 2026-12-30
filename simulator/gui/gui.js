@@ -26,7 +26,6 @@ const STATES = {
   starting: ["Starting", "Waiting for the first reading."],
 };
 
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
 let view = null, scene = null, lastFrame = null, over = false;
@@ -53,7 +52,7 @@ function render(v) {
   set(el.left, v.leftLb === null ? DASH : v.leftLb.toFixed(1));
   set(el.right, v.rightLb === null ? DASH : v.rightLb.toFixed(1));
   set(el.session, v.sessionFeet.toLocaleString("en-US"));
-  set(el.sessionLabel, v.asleep ? "Last session" : "This session");
+  set(el.sessionLabel, v.sessionLabel);
   el.assumed.hidden = v.assumedCountMm === null;
   if (v.assumedCountMm !== null) set(el.assumed, `Speed and distance here assume ${v.assumedCountMm} mm for each wheel count.`);
 
@@ -64,8 +63,10 @@ function render(v) {
   set(el.error, v.error ?? "");
   el.limit.hidden = !v.limit;
   if (v.limit) {
-    set(el.timeLeft, ended ? "Time is up" : `Time left ${clock(v.limit.secondsLeft)}`);
-    set(el.extend, `${v.limit.extendMinutes} more minutes`);
+    set(el.timeLeft, v.limit.words);
+    // No limit: nothing to add to, so no button.
+    el.extend.hidden = !!v.limit.none;
+    if (!v.limit.none) set(el.extend, `${v.limit.extendMinutes} more minutes`);
   }
   el.liveLink.hidden = !v.liveUrl;
   if (v.liveUrl && el.liveLink.getAttribute("href") !== v.liveUrl) el.liveLink.setAttribute("href", v.liveUrl);
