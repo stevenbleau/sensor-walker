@@ -41,21 +41,20 @@ export function phaseAt(liveCfg, secondsSinceStart) {
 }
 
 /**
- * What the sensors read in the second at tMs: {l, r, lc, rc, phase}. A walk, a pause leaning on
- * the walker, a second walk, then hands off for long enough that the device goes to sleep; the
- * next loop's first wheel count wakes it.
+ * What the sensors read in one second of one kind: "walk", "lean" (standing with weight on the
+ * walker) or anything else (hands off). `second` picks the scatter, so the same second always
+ * gives the same reading. Used by the loop below and by the window's Start and Stop
+ * (gui-control.mjs), so walking is the same walking either way.
  */
-export function livePhysical(liveCfg, startMs, tMs, wheelSensors = 2) {
-  const second = Math.floor((tMs - startMs) / 1000);
-  const phase = phaseAt(liveCfg, second);
+export function liveReading(liveCfg, second, kind, wheelSensors = 2) {
   const n = (channel) => noise(second, channel) + noise(second, channel + 10) + noise(second, channel + 20) - 1.5; // about -1.5 to 1.5, bell-shaped
   const share = liveCfg.leftShare + n(3) * 0.02;
   let weight = 0, counts = 0;
-  if (phase.kind === "walk") {
+  if (kind === "walk") {
     // A slow rise and fall across the walk, plus second-to-second scatter.
     weight = liveCfg.walkingLb + 4 * Math.sin(second / 9) + n(1) * liveCfg.scatterLb;
     counts = Math.max(1, Math.round(liveCfg.countsPerSecond + 1.5 * Math.sin(second / 13) + n(2)));
-  } else if (phase.kind === "lean") {
+  } else if (kind === "lean") {
     weight = liveCfg.walkingLb * liveCfg.standingFactor + n(1) * 2;
   } else {
     weight = n(1) * 0.2; // hands off: about zero
@@ -65,8 +64,18 @@ export function livePhysical(liveCfg, startMs, tMs, wheelSensors = 2) {
     l, r,
     lc: counts,
     rc: wheelSensors === 2 ? Math.max(0, counts + (counts ? Math.round(n(4) * 0.6) : 0)) : 0,
-    phase: phase.kind,
+    phase: kind,
   };
+}
+
+/**
+ * What the sensors read in the second at tMs: {l, r, lc, rc, phase}. A walk, a pause leaning on
+ * the walker, a second walk, then hands off for long enough that the device goes to sleep; the
+ * next loop's first wheel count wakes it.
+ */
+export function livePhysical(liveCfg, startMs, tMs, wheelSensors = 2) {
+  const second = Math.floor((tMs - startMs) / 1000);
+  return liveReading(liveCfg, second, phaseAt(liveCfg, second).kind, wheelSensors);
 }
 
 export class LiveDevice {

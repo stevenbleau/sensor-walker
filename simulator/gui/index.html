@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Simulated walker</title>
+  <link rel="stylesheet" href="gui.css">
+</head>
+<body>
+  <main class="window">
+    <section class="card figure" aria-label="The simulated walker">
+      <p class="chip" data-testid="simulated">SIMULATED DATA</p>
+      <div id="scene" class="scene" data-testid="scene"></div>
+      <p id="caption" class="caption" data-testid="caption"></p>
+    </section>
+
+    <div class="side">
+      <section class="card" aria-label="What he is doing">
+        <p class="overline">Fake device</p>
+        <p id="state" class="state" role="status" data-testid="state">Starting</p>
+        <p id="state-note" class="note" data-testid="state-note">Waiting for the first reading.</p>
+        <button id="toggle" class="big-button" type="button" data-testid="toggle" aria-keyshortcuts="Space">Start walking</button>
+        <div class="row">
+          <label class="switch">
+            <input id="auto" type="checkbox" role="switch" data-testid="auto">
+            <span class="track" aria-hidden="true"></span>
+            <span>Automatic loop</span>
+          </label>
+          <span class="hint">Space bar: start or stop</span>
+        </div>
+      </section>
+
+      <section class="card" aria-label="The device's readings">
+        <dl class="stats">
+          <div><dt>Speed</dt><dd><span id="speed" data-testid="speed">–</span> <small>mph</small></dd></div>
+          <div><dt>Weight left</dt><dd><span id="left" data-testid="left">–</span> <small>lb</small></dd></div>
+          <div><dt>Weight right</dt><dd><span id="right" data-testid="right">–</span> <small>lb</small></dd></div>
+          <div><dt id="session-label">This session</dt><dd><span id="session" data-testid="session">0</span> <small>ft</small></dd></div>
+        </dl>
+        <p id="assumed" class="note" hidden></p>
+      </section>
+
+      <section class="card" aria-label="Uploads">
+        <p class="overline">Uploads</p>
+        <p class="line">To <span id="where" data-testid="where">…</span></p>
+        <p class="line"><span id="sent" data-testid="sent">0</span> sent · <span id="failed" data-testid="failed">0</span> failed</p>
+        <p id="error" class="error" role="alert" data-testid="error" hidden></p>
+        <div id="limit" class="row limit" data-testid="limit" hidden>
+          <span id="time-left" data-testid="time-left"></span>
+          <button id="extend" class="small-button" type="button" data-testid="extend">15 more minutes</button>
+        </div>
+      </section>
+
+      <footer>
+        <a id="live-link" class="link" target="_blank" rel="noreferrer noopener" data-testid="live-link" hidden>Open the Live page</a>
+        <p class="note">A tracking prototype. Not a medical device.</p>
+      </footer>
+    </div>
+  </main>
+
+  <div id="stopped" class="stopped" role="alert" data-testid="stopped" hidden>
+    <p class="state">The simulator has stopped</p>
+    <p id="stopped-why" class="note"></p>
+    <p class="note">You can close this window.</p>
+  </div>
+
+  <script type="module" src="gui.js"></script>
+</body>
+</html>
