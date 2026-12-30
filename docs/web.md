@@ -344,7 +344,7 @@ The database gives the Live page the current or latest session (`live_feed`, mig
 | --- | --- | --- | --- |
 | Walking, or paused for less than the walk gap since the last walking second | This session | Its distance so far, counting up each second | "since 7:11 pm" |
 | The first seconds of a walk, under the minimum length | This session | That walk's own distance from its first second | "under 10 s so far" |
-| The gap has passed | Last session | Its final distance | Its start and its length to the second: "7:11 pm, 3 min 40 s" |
+| The gap has passed | Last session | Its final distance | Its start and its length to the second: "7:11 pm, 3 min 40 s". When it began before today, the day and the start, without the length: "yesterday 11:55 pm" (2026-12-30: with both, the note took two lines of the tile just after midnight). The length is then in the note's full text (its `title`) and on Activity |
 | Nothing recorded yet | This session | A dash | One line under the stats: "A session is 10 s or more of walking, with pauses under 60 s." |
 
 - **Last session equals Activity.** It is the same stored walk that the Activity day list shows as
