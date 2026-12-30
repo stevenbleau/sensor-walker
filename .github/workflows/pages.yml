@@ -1,0 +1,88 @@
+# Builds the web app and publishes it to GitHub Pages (plan section 10, milestone 8).
+#
+# It only builds and publishes static files. It runs no tests against the hosted Supabase project
+# and writes nothing to it.
+#
+# The two settings come from repository VARIABLES, not secrets: they are public by design and end
+# up in the page (plan section 9). `npm run pages:vars` sets them. README.md, "How the site is published".
+#
+# Action versions checked on 2026-12-29 against each action's latest release:
+# checkout v7.0.1, setup-node v7.2.0, upload-pages-artifact v5.0.1, deploy-pages v5.0.1.
+
+name: Publish the web app to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/pages-guard.mjs"
+      - "scripts/check-web-secrets.mjs"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+# The least the two jobs need. Nothing here can write to the repository.
+permissions:
+  contents: read
+
+# One deployment at a time. A newer run waits for the one in progress instead of cutting it off.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Stop if the two settings are missing, not https, or a secret key
+        id: guard
+        run: node scripts/pages-guard.mjs
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the web app
+        id: build
+        run: npm run web:build
+
+      - name: Stop if a secret key is in the built files
+        id: secrets
+        run: node scripts/check-web-secrets.mjs web/dist --patterns-only
+
+      - name: Upload the built files
+        id: upload
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

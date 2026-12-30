@@ -8,7 +8,9 @@
 //   - a private key block, or a variable that is named like a secret key and has a value.
 // The public (publishable/anon) key is meant to be in the web app and is not reported.
 //
-// Usage: node scripts/check-web-secrets.mjs [folder]     (default: web/dist)
+// Usage: node scripts/check-web-secrets.mjs [folder] [--patterns-only]     (default folder: web/dist)
+// --patterns-only does not ask a local stack for its secret values (there is none where the site
+// is built for publishing, .github/workflows/pages.yml).
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -75,12 +77,14 @@ export function localStackSecrets() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = resolve(process.argv[2] ?? join(repoRoot, "web", "dist"));
+  const argv = process.argv.slice(2);
+  const patternsOnly = argv.includes("--patterns-only");
+  const dir = resolve(argv.find((a) => !a.startsWith("--")) ?? join(repoRoot, "web", "dist"));
   if (!existsSync(dir)) {
     console.error(`${dir} does not exist. Build the web app first: npm run web:build`);
     process.exit(1);
   }
-  const known = localStackSecrets();
+  const known = patternsOnly ? [] : localStackSecrets();
   const found = scan(dir, known);
   if (found.length) {
     console.error("SECRET FOUND in the built web app. Do not publish this build.");
@@ -88,5 +92,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
   console.log(`No secret key in ${relative(repoRoot, dir)} (${files(dir).length} files checked` +
-    `${known.length ? ", including the local stack's own secret values" : "; the local stack is not running, so only patterns were checked"}).`);
+    `${known.length ? ", including the local stack's own secret values" : patternsOnly ? "; patterns only" : "; the local stack is not running, so only patterns were checked"}).`);
 }

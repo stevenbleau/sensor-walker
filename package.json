@@ -9,6 +9,7 @@
   },
   "scripts": {
     "supabase": "node scripts/supabase-local.mjs",
+    "supabase:hosted": "node scripts/supabase-hosted.mjs",
     "db:start": "node scripts/supabase-local.mjs start -x studio,storage-api,imgproxy,realtime,mailpit,postgres-meta,logflare,vector,supavisor",
     "db:stop": "node scripts/supabase-local.mjs stop",
     "db:reset": "node scripts/supabase-local.mjs db reset",
@@ -44,6 +45,13 @@
     "test:live:sim": "node --test --test-concurrency=1 simulator/tests/06_live.test.mjs scripts/tests/add-walker.test.mjs",
     "test:live:web": "vitest run --config web/vitest.config.ts && npm run web:secrets && playwright test --config web/playwright.config.ts 13-live --project=phone --project=wide",
     "check:live": "npm run db:start && npm run db:reset && npm run test:live:db && npm run test:live:firmware && npm run test:live:sim && npm run sim:year && npm run web:env && npm run web:build && npm run test:live:web",
+    "pages:guard": "node scripts/pages-guard.mjs",
+    "pages:vars": "node scripts/pages-vars.mjs",
+    "test:pages:scripts": "node --test --test-concurrency=1 scripts/tests/pages-workflow.test.mjs scripts/tests/pages-vars.test.mjs",
+    "test:pages:unit": "vitest run --config web/vitest.config.ts signin secrets",
+    "test:pages:browser": "playwright test --config web/playwright.config.ts --project pages-phone --project pages-wide",
+    "test:pages": "npm run test:pages:scripts && npm run test:pages:unit && npm run web:secrets && npm run test:pages:browser",
+    "check:pages": "npm run db:start && npm run db:reset && npm run sim:year && npm run web:env && npm run web:build && npm run test:pages",
     "shots:m3": "playwright test --config web/playwright.config.ts --project shots-phone --project shots-wide"
   },
   "devDependencies": {
@@ -60,6 +68,7 @@
     "supabase": "^3.8.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "yaml": "^2.9.1"
   }
 }
