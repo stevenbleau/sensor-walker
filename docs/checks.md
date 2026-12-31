@@ -432,5 +432,48 @@ Never run against a hosted project.
 | Command | What it does |
 | --- | --- |
 | `npm run sim:gui` | The live fake device with its window (`docs/simulator.md`, "The window") |
+
+## Sit-to-stand spikes in the live fake device (Steven, 2026-12-30)
+
+```
+npm run check:m2 && npm run check:live && npm run check:gui && npm run check:pages && npm run check:m3
+```
+
+No new command: the spikes' tests are in the checks that already cover the live fake device, its
+window and the Live page. Run them in this order, `check:m3` last (it leaves the simulated year loaded).
+
+| Check | Test |
+| --- | --- |
+| Every spike lasts 3 to 8 s and the lengths differ from one occurrence to the next; the same occurrence repeats exactly | `simulator/tests/06_live.test.mjs` ("every spike lasts 3 to 8 seconds…": 300 loops read second by second); `simulator/gui/tests/01_control.test.mjs` ("a manual spike is the loop's spike…": 60 presses) |
+| The peak is above the walking level and each cell stays under its limit (110 lb bench, 441 lb cell); no wheel counts during a spike; the usual scatter and left and right share | the same two tests |
+| A push, not a square block: a fast rise, a peak, an easing fall; for the sit-down an easing rise and a fast drop | `06_live.test.mjs` ("a spike is a push, not a square block…") |
+| The loop's walks, lean and hands-off seconds read as before, against main's own values | `06_live.test.mjs` ("the loop's walks, its lean…"), against `simulator/tests/fixtures/main-loop.json`, written from main's code before the change |
+| No spike at the lean | the same test, 50 loops |
+| Manual Start and Stop produce the spikes; the button answers at once; a second press in the middle of a spike | `01_control.test.mjs` ("Stop and Start…", "pressing again in the middle of a spike…"); the real command over HTTP in `03_server.test.mjs` ("the command…"); in a browser `browser/01-states.spec.ts` and `browser/02-live.spec.ts` |
+| A sleeping device wakes by its real rule, and how much of a stand-up it records (best all, worst 4 seconds lost) | `06_live.test.mjs` ("asleep when he stands up…": 300 loops against a table worked by hand); `01_control.test.mjs` ("a sleeping walker and a stand-up…": 40 presses) |
+| The run begins with the stand-up, in `sim:live` and `sim:gui` | `01_control.test.mjs` ("the command's run begins…"); the real commands in `06_live.test.mjs` ("sim:live on the local stack…") and `03_server.test.mjs` |
+| Every upload of a full loop is accepted by the local `ingest` | `06_live.test.mjs` ("a whole loop through the local ingest…": 308 uploads) |
+| What the summaries make of the spikes: one walking second a sit-down, none a stand-up; the spikes' peaks are not the peak weight; active time holds them | the same test, against `walks` and `minute_summaries` |
+| The web app's Live page weight graph shows a spike | `browser/02-live.spec.ts`: the stored seconds on both sides of hands off, the graph's scale, and `qa/report/spikes-live-weight-graph.png`, `spikes-live-page.png`, `spikes-window-walking-again.png`; the window in `sim-gui-standing-up.png`, `sim-gui-standing-up-asleep.png`, `sim-gui-sitting-down.png` |
+| Live: a last session that began yesterday keeps its note on one line, at 390 and 360, 1440 and 1280, just after the walker's midnight and at noon, at any real time of day | `web/tests/e2e/13-live.spec.ts` ("just after the walker's midnight…", "last session on Live is the session Activity lists…"); `web/tests/unit/live.test.ts` ("says in one line…") |
+
+Existing tests whose expected values changed because of the spikes, each re-pointed with numbers
+worked by hand in the test's own comments:
+
+| Test | What changed |
+| --- | --- |
+| `06_live.test.mjs` "the loop is a walk…" | The hands-off phase now holds the sit-down (seconds 170 to 174) and the stand-up (340 to 344) |
+| `06_live.test.mjs` "the device…" | It wakes in second 343 by load, not in 345 by wheel |
+| `06_live.test.mjs` "sim:live on the local stack…", "sim:live by URL and token…" | The first 7 seconds are the stand-up, with no wheel counts; the second runs 12 s where it ran 6 |
+| `01_control.test.mjs` "Stop and Start…" | Stop is a 7 s sit-down before hands off; Start wakes it in second 403 by load and he walks from 404: 596 walking samples, not 600 |
+| `01_control.test.mjs` "the switch returns…" | From off the walker the loop begins with an 8 s stand-up |
+| `01_control.test.mjs` "a time limit…" | He sits down when the time ends; after more time it wakes 3 seconds in, by load, and two held-back check-ins go first |
+| `01_control.test.mjs` "the window's numbers…", "the window's session…" | Stand-ups come before the walking: the burst and the first-seconds runs start after them |
+| `01_control.test.mjs` "upload failures…" | The view has two more fields, `doing` and `loadPollSeconds` |
+| `03_server.test.mjs` "the command…" | The stand-up first, a sit-down after Stop, a stand-up after Start |
+| `browser/01-states.spec.ts`, `browser/02-live.spec.ts` | The same in a browser: the stand-up from sleep, the sit-down after Stop, more time |
+| `web/tests/e2e/13-live.spec.ts` "`npm run sim:live` feeds the Live page…" | The page is signed in before the device starts and the run is the stand-up's length (7 s, asked of `loopLeadSeconds`) plus 17 s. It first checks the stand-up was seen (over 127 lb and under 199, speed 0, no walk begun), then that every reading shown over the next walking seconds is 85 to 127 lb. Why: the run now begins with the stand-up, so the first reading is a push, not walking |
+| `web/tests/e2e/13-live.spec.ts` "while live, the status card does not change…" | The wait for 4 walking seconds is allowed the stand-up's length on top of the usual 10 s, and the reading is checked to be a walking one (speed over 0.5 mph, under 127 lb) before the card is watched. Why: the wheels are still for the stand-up's 7 s, so walking begins later |
+| `web/tests/e2e/13-live.spec.ts` "last session on Live…" | The walker's zone is chosen so that it is about noon there; the midnight case is its own test |
 | `npm run test:gui:unit` | The control, rig, server and command tests (no database, no browser) |
 | `npm run test:gui:browser` | The browser tests (needs the stack, the year loaded and the web app built) |

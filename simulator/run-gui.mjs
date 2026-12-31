@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // npm run sim:gui
 // The live fake device of `npm run sim:live`, with a small window: a man walking with a walker,
-// and a button to stop and start him. The device and its upload loop are sim:live's own
+// and a button to stop and start him (he stands up with a spike of weight and sits down with one). The device and its upload loop are sim:live's own
 // (lib/live-device.mjs, lib/live-runner.mjs); this adds the control (lib/gui-control.mjs) and a
 // tiny local web server for the window (lib/gui-server.mjs).
 //
@@ -20,7 +20,7 @@ import { definitions, device as deviceCfg, gui as guiCfg, live as liveCfg } from
 import { GuiControl, guiView, SessionMeter } from "./lib/gui-control.mjs";
 import { guiOptions, GUI_USAGE } from "./lib/gui-options.mjs";
 import { createGuiServer } from "./lib/gui-server.mjs";
-import { LiveDevice } from "./lib/live-device.mjs";
+import { LiveDevice, loopLeadSeconds } from "./lib/live-device.mjs";
 import { ingestPoster, LiveRunner } from "./lib/live-runner.mjs";
 import { prepareTarget } from "./lib/live-setup.mjs";
 
@@ -47,7 +47,8 @@ try {
 }
 
 const startMs = Math.floor(Date.now() / 1000) * 1000;
-const control = new GuiControl({ liveCfg, startMs, wheelSensors, limitMinutes });
+// The run begins with the loop's stand-up, as sim:live's does: its first walking second comes after it.
+const control = new GuiControl({ liveCfg, startMs, wheelSensors, limitMinutes, loopStartMs: startMs + loopLeadSeconds(liveCfg) * 1000 });
 const device = new LiveDevice({
   cfg: { ...deviceCfg, firmware: liveCfg.firmware, maxSamplesPerUpload: liveCfg.maxSamplesPerUpload },
   defs: definitions,

@@ -18,7 +18,7 @@ import { fetchLiveFeed } from "../data/queries";
 import { secondPoints, type SampleRow } from "../lib/aggregate";
 import { DASH, distanceIn, distanceTextIn, distanceUnitFor, fmtDistance, fmtLb, fmtSpeed, fmtTime, fmtWhen, mmPerSToMph } from "../lib/format";
 import {
-  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, sessionInProgress, sessionLabel, sessionMeaning, sessionNote as sessionNoteText, sessionOf, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
+  agoWords, clockText, currentSpeedMmPerS, feetText, isCurrent, liveState, mergeSamples, sessionInProgress, sessionLabel, sessionMeaning, sessionNote as sessionNoteText, sessionNoteFull, sessionOf, trailingSpeedMmPerS, walkInProgress, windowDistanceMm,
   type LiveFeed, type LiveState,
 } from "../lib/live";
 
@@ -141,8 +141,14 @@ export function LivePage() {
   // ---- the session: the current or latest one under the rule of a stored walk. Always in feet.
   const session = sessionOf(feed);
   const sessionNow = sessionInProgress(session, state);
-  const clock = (iso: string) => fmtWhen(Date.parse(iso), zone, today).replace(/^Today /, "").replace(/^Yesterday/, "yesterday");
-  const sessionNote = sessionNoteText(session, sessionNow, session ? clock(session.startedAt) : null, appConfig.min_walk_seconds);
+  // When it started: the clock time, and the day when that is not today ("yesterday", "Dec 20,").
+  const startedMs = session ? Date.parse(session.startedAt) : null;
+  const startedTime = startedMs === null ? null : fmtTime(startedMs, zone);
+  const startedWhen = startedMs === null ? null : fmtWhen(startedMs, zone, today);
+  const startedDay = startedWhen === null || startedTime === null || startedWhen.startsWith("Today ")
+    ? null : startedWhen.slice(0, startedWhen.length - startedTime.length - 1).replace(/^Yesterday$/, "yesterday");
+  const sessionNote = sessionNoteText(session, sessionNow, startedTime, appConfig.min_walk_seconds, startedDay);
+  const sessionNoteTitle = sessionNoteFull(session, sessionNow, startedWhen);
 
   // ---- the last two minutes
   const fromMs = serverNowMs - config.liveWindowSeconds * 1000;
@@ -223,7 +229,7 @@ export function LivePage() {
           <Stat
             label={sessionLabel(session, sessionNow)} value={session ? feetText(session.distanceMm, config.mmPerFoot) : DASH}
             unit={session ? "ft" : undefined} testId="live-session-distance" raw={session ? session.distanceMm : null}
-            note={sessionNote ?? undefined} noteTestId="live-session-note"
+            note={sessionNote ?? undefined} noteTestId="live-session-note" noteTitle={sessionNoteTitle ?? undefined}
           />
           <Stat
             label="This walk" value={walkDistance.value} unit={walkDistance.unit || undefined} testId="live-walk-distance" raw={walk ? walk.distance_mm : null}

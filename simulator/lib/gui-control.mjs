@@ -2,19 +2,25 @@
 // no network, no DOM). `npm run sim:gui` gives this to the same LiveDevice and upload loop that
 // `npm run sim:live` uses.
 //
-//   automatic   the loop of sim:live, unchanged: walk, lean, walk, hands off, sleep, wake
-//   manual      after the button: walking until stopped, or hands off the walker. The device then
-//               does what the firmware does: not in use, asleep after its idle time, awake again
-//               (a wake event) at the next wheel count
-//   time is up  a limit was set (a hosted project): hands off, so the device goes to sleep by its
-//               own rule and its uploads stop
+//   automatic   the loop of sim:live, unchanged: stand up, walk, lean, walk, sit down, hands off,
+//               sleep, wake
+//   manual      after the button. Start: he stands up (a spike of weight, wheels still), then walks
+//               until stopped. Stop: he sits down (a spike), then hands off the walker. The device
+//               then does what the firmware does: not in use, asleep after its idle time, awake
+//               again at a wheel count or at its 5-second check for weight
+//   time is up  a limit was set (a hosted project): he sits down, hands off, so the device goes to
+//               sleep by its own rule and its uploads stop
 //
-// Manual walking is the loop's walking phase (liveReading "walk"): the same speed, weight and
-// scatter. These are made-up readings. They describe no real person.
+// Manual walking is the loop's walking phase (liveReading "walk"), and a manual spike is the loop's
+// spike (liveReading "stand" or "sit"): the same speed, weight, shape and scatter. These are
+// made-up readings. They describe no real person.
 
-import { liveReading, phaseAt } from "./live-device.mjs";
+import { liveReading, loopLeadSeconds, loopSpikeAt, phaseAt, spikeOf } from "./live-device.mjs";
 
-const wholeSecond = (ms) => Math.ceil(ms / 1000) * 1000;
+/** The next second to be read: a press never changes the second it falls in, which the device has read already. */
+const wholeSecond = (ms) => Math.floor(ms / 1000) * 1000 + 1000;
+/** On his feet with his hands on the walker: nothing to stand up from. */
+const UP = new Set(["walk", "lean"]);
 
 export class GuiControl {
   /**
@@ -22,12 +28,17 @@ export class GuiControl {
    * @param startMs       the device's first second
    * @param wheelSensors  1 or 2
    * @param limitMinutes  null for no limit
+   * @param loopStartMs   the loop's first walking second. The command sets it `loopLeadSeconds`
+   *                      after startMs, so the run begins with the stand-up, as sim:live does
    */
-  constructor({ liveCfg, startMs, wheelSensors = 2, limitMinutes = null }) {
+  constructor({ liveCfg, startMs, wheelSensors = 2, limitMinutes = null, loopStartMs = startMs }) {
     Object.assign(this, { liveCfg, startMs, wheelSensors });
     this.mode = "auto";
-    this.walking = false;          // manual mode: is he walking
-    this.loopStartMs = startMs;    // automatic mode: when the loop began
+    this.walking = false;          // manual mode: is he walking (or standing up to walk)
+    this.spike = null;             // manual mode: the stand-up or sit-down, in seconds since startMs
+    this.loopStartMs = loopStartMs;   // automatic mode: the loop's first walking second
+    this.salt = 0;                 // automatic mode: which loop this is, for its spikes
+    this.before = null;            // {untilMs, state}: what held until the last press took effect
     this.endMs = limitMinutes === null ? null : startMs + limitMinutes * 60_000;
     this.halted = false;           // the server refused the token or the address: nothing more to do
   }
@@ -41,54 +52,144 @@ export class GuiControl {
     return this.endMs !== null && tMs >= this.endMs;
   }
 
-  /** What he is doing in the second at tMs: "walk", "lean" or "idle". */
+  secondOf(tMs) {
+    return Math.floor((tMs - this.startMs) / 1000);
+  }
+
+  /**
+   * What he does in the second at tMs if no limit has ended: {kind, second, spike, offset}.
+   * `second` picks the scatter and is what `spike.from` is counted in; `offset` turns it into
+   * seconds since startMs. A press takes effect at the next whole second; until then the state
+   * before it holds, so a second whose reading is asked for late still gets what happened in it.
+   */
+  free(tMs) {
+    const state = this.before && tMs < this.before.untilMs ? this.before.state : this;
+    if (state.mode === "manual") {
+      const second = this.secondOf(tMs);
+      const spike = state.spike && second >= state.spike.from && second < state.spike.from + state.spike.seconds ? state.spike : null;
+      return { kind: spike ? spike.kind : state.walking ? "walk" : "idle", second, spike, offset: 0 };
+    }
+    // Exactly sim:live's reading: the scatter runs with the loop's own seconds.
+    const second = Math.floor((tMs - state.loopStartMs) / 1000);
+    const spike = loopSpikeAt(this.liveCfg, second, state.salt);
+    return { kind: spike ? spike.kind : phaseAt(this.liveCfg, second).kind, second, spike, offset: (state.loopStartMs - this.startMs) / 1000 };
+  }
+
+  /**
+   * What he does in the second at tMs. When a limit ends he sits down if he was on his feet (or
+   * finishes the sit-down he was in), then hands off.
+   */
+  at(tMs) {
+    const second = this.secondOf(tMs);
+    if (this.halted) return { kind: "idle", second, spike: null, offset: 0 };
+    if (!this.expired(tMs)) return this.free(tMs);
+    const endSecond = Math.ceil((this.endMs - this.startMs) / 1000);     // the first second after the limit
+    const last = this.free(this.startMs + (endSecond - 1) * 1000);
+    const spike = last.kind === "sit" ? { ...last.spike, from: last.spike.from + last.offset }
+      : last.kind === "idle" ? null
+        : spikeOf(this.liveCfg, "sit", endSecond, endSecond);
+    const inSpike = spike && second < spike.from + spike.seconds;
+    return { kind: inSpike ? "sit" : "idle", second, spike: inSpike ? spike : null, offset: 0 };
+  }
+
+  /** What he is doing in the second at tMs: "walk", "lean", "stand", "sit" or "idle". */
   kindAt(tMs) {
-    if (this.expired(tMs) || this.halted) return "idle";
-    if (this.mode === "manual") return this.walking ? "walk" : "idle";
-    return phaseAt(this.liveCfg, Math.floor((tMs - this.loopStartMs) / 1000)).kind;
+    return this.at(tMs).kind;
+  }
+
+  /** A press takes effect at the next whole second: the moment from which the window shows it, which is at once. */
+  shownAt(nowMs) {
+    return this.before && nowMs < this.before.untilMs && !this.expired(nowMs) ? this.before.untilMs : nowMs;
+  }
+
+  /** What the button would stop: he is walking, or standing up to walk. Changes the moment it is pressed. */
+  walkingAsked(nowMs) {
+    if (this.expired(nowMs) || this.halted) return false;
+    if (this.mode === "manual") return this.walking;
+    const kind = this.free(this.shownAt(nowMs)).kind;
+    return kind === "walk" || kind === "stand";
+  }
+
+  /** "stand" or "sit" while he is in a spike (from the moment the button is pressed), else null. A note of the simulator's. */
+  spikeNow(nowMs) {
+    const t = this.shownAt(nowMs);
+    const kind = t === nowMs ? this.kindAt(nowMs) : this.free(t).kind;
+    return kind === "stand" || kind === "sit" ? kind : null;
   }
 
   /** The device's `physical`: what the sensors read in the second at tMs. */
   physical(tMs) {
-    if (this.mode === "auto" && !this.expired(tMs) && !this.halted) {
-      // Exactly sim:live's reading: the scatter runs with the loop's own seconds.
-      const second = Math.floor((tMs - this.loopStartMs) / 1000);
-      return liveReading(this.liveCfg, second, phaseAt(this.liveCfg, second).kind, this.wheelSensors);
-    }
-    return liveReading(this.liveCfg, Math.floor((tMs - this.startMs) / 1000), this.kindAt(tMs), this.wheelSensors);
+    const { kind, second, spike } = this.at(tMs);
+    return liveReading(this.liveCfg, second, kind, this.wheelSensors, spike);
   }
 
-  /** The button. Takes over from the loop. Does nothing once the time is up. */
+  /** Keeps what held until now, then changes the state from the next whole second. */
+  press(nowMs, change) {
+    const now = this.free(nowMs);
+    const untilMs = wholeSecond(nowMs);
+    // Pressed again within the same second: what held before the first press still holds until then.
+    if (!this.before || this.before.untilMs !== untilMs) {
+      const { mode, walking, spike, loopStartMs, salt } = this;
+      this.before = { untilMs, state: { mode, walking, spike, loopStartMs, salt } };
+    }
+    change(now, this.secondOf(wholeSecond(nowMs)));
+    return true;
+  }
+
+  /**
+   * The button. Takes over from the loop. From hands off (or half way down) he stands up first: a
+   * spike, wheels still, then walking. Already on his feet, he just walks. Does nothing once the
+   * time is up.
+   */
   start(nowMs) {
     if (this.expired(nowMs)) return false;
-    this.mode = "manual";
-    this.walking = true;
-    return true;
+    return this.press(nowMs, (now, next) => {
+      this.spike = UP.has(now.kind) ? null
+        : now.kind === "stand" ? { ...now.spike, from: now.spike.from + now.offset }     // already standing up: he goes on
+          : spikeOf(this.liveCfg, "stand", next, next);
+      this.mode = "manual";
+      this.walking = true;
+    });
   }
 
+  /** The button. On his feet (or half way up) he sits down: a spike, then hands off. */
   stop(nowMs) {
     if (this.expired(nowMs)) return false;
-    this.mode = "manual";
-    this.walking = false;
-    return true;
+    return this.press(nowMs, (now, next) => {
+      this.spike = now.kind === "idle" ? null
+        : now.kind === "sit" ? { ...now.spike, from: now.spike.from + now.offset }       // already sitting down: he goes on
+          : spikeOf(this.liveCfg, "sit", next, next);
+      this.mode = "manual";
+      this.walking = false;
+    });
   }
 
-  /** The switch: back to the loop, from its beginning (a walk). */
-  auto(nowMs) {
-    if (this.expired(nowMs)) return false;
+  /** The loop from its beginning, at the next whole second: on his feet a walk, otherwise its stand-up first. */
+  restartLoop(nowMs, standing) {
+    const next = wholeSecond(nowMs);
     this.mode = "auto";
     this.walking = false;
-    this.loopStartMs = wholeSecond(nowMs);
-    return true;
+    this.spike = null;
+    this.salt = this.secondOf(next);
+    this.loopStartMs = next + (standing ? 0 : loopLeadSeconds(this.liveCfg, this.salt) * 1000);
+  }
+
+  /** The switch: back to the loop, from its beginning. */
+  auto(nowMs) {
+    if (this.expired(nowMs)) return false;
+    return this.press(nowMs, (now) => this.restartLoop(nowMs, UP.has(now.kind)));
   }
 
   /** "15 more minutes". After the time was up, the loop starts again if it was running; a stopped man stays stopped. */
   extend(nowMs, minutes) {
     if (this.endMs === null) return false;
     if (this.expired(nowMs)) {
+      // He sat down when the time ran out, so the loop begins with its stand-up.
+      // Until the next whole second he is as the limit left him: off the walker.
+      this.before = { untilMs: wholeSecond(nowMs), state: { mode: "manual", walking: false, spike: null, loopStartMs: this.loopStartMs, salt: this.salt } };
       this.endMs = nowMs + minutes * 60_000;
-      if (this.mode === "auto") this.loopStartMs = wholeSecond(nowMs);
-      else this.walking = false;
+      if (this.mode === "auto") this.restartLoop(nowMs, false);
+      else { this.walking = false; this.spike = null; }
     } else {
       this.endMs += minutes * 60_000;
     }
@@ -211,7 +312,7 @@ export function timeLeftWords(secondsLeft, expired) {
 export function guiView({ nowMs, control, device, runner, meter, where, guiCfg, defs, deviceCfg }) {
   const r = device.reading;
   const expired = control.expired(nowMs);
-  const kind = control.kindAt(nowMs);
+  const doing = control.spikeNow(nowMs);
   const speed = meter.speedMmPerSecond();
   const awake = !!r && !device.asleep;
   const moving = awake && (r.lc > 0 || r.rc > 0);
@@ -220,11 +321,16 @@ export function guiView({ nowMs, control, device, runner, meter, where, guiCfg, 
     simulated: true,
     state: device.state(),                       // the device's own word for it
     mode: expired || control.halted ? "ended" : control.mode,
-    walkingAsked: kind === "walk",               // what the button would stop
+    walkingAsked: control.walkingAsked(nowMs),   // what the button would stop: it answers the moment it is pressed
+    // The simulator's own note, not the device's: "stand" or "sit" while he pushes himself up or
+    // lowers himself. A sleeping walker does not know it until its next check for weight.
+    doing,
+    loadPollSeconds: deviceCfg.loadPollSeconds,
     asleep: device.asleep,
-    // The picture follows the readings: wheels counting, weight on the back legs.
+    // The picture follows the readings: wheels counting, weight on the back legs. In a spike his
+    // hands are on the grips whatever the device has noticed so far.
     moving,
-    handsOn: awake && (r.l > defs.inUseMinLb || r.r > defs.inUseMinLb || r.lc > 0 || r.rc > 0),
+    handsOn: doing !== null || (awake && (r.l > defs.inUseMinLb || r.r > defs.inUseMinLb || r.lc > 0 || r.rc > 0)),
     inUse: awake && r.in_use,
     leftLb: awake ? Math.max(0, r.l) : null,
     rightLb: awake ? Math.max(0, r.r) : null,

@@ -5,7 +5,8 @@
 //     current reading, in use or not
 //   - samples are deleted only after the server confirms them; a failed upload loses nothing
 //   - after 2 minutes with no use: one last upload that says `sleeping`, then no uploads
-//   - asleep: wake on a wheel, or on over 4 lb at a 5-second check; an hourly check-in
+//   - asleep: wake on a wheel, or on over 4 lb at a 5-second check; an hourly check-in. So a
+//     stand-up from a sleeping walker is recorded only from the first check that falls inside it
 // The caller owns time and the network: tick(t) once a second, takeUpload(t) for the body to post,
 // then confirm() or failed().
 //
@@ -40,13 +41,59 @@ export function phaseAt(liveCfg, secondsSinceStart) {
   return plan.phases.find((p) => s >= p.from && s < p.to);
 }
 
+/** Whole seconds from `lo` to `hi`, and a factor from `pLo` to `pHi`: repeatable for one occurrence. */
+function spikeNumbers(liveCfg, kind, key) {
+  const { seconds: [lo, hi], peakFactor: [pLo, pHi] } = liveCfg.spike;
+  const k = key * 2 + (kind === "sit" ? 1 : 0);
+  return { seconds: lo + Math.floor(noise(k, 30) * (hi - lo + 1)), peak: pLo + noise(k, 31) * (pHi - pLo) };
+}
+
+/**
+ * One sit-to-stand spike: {kind: "stand" | "sit", from, seconds, peak}. `from` is its first second
+ * and `key` says which occurrence it is: the same key always gives the same length (3 to 8 whole
+ * seconds) and the same peak (a factor of the walking weight). No random state.
+ */
+export function spikeOf(liveCfg, kind, from, key) {
+  return { kind, from, ...spikeNumbers(liveCfg, kind, key) };
+}
+
+/**
+ * The weight at one moment of a spike, as a factor of the walking weight. `x` runs from 0 (its
+ * start) to 1 (its end).
+ *   stand   from hands off (0): a fast rise to the peak, then an easing fall to the walking level (1)
+ *   sit     from the walking level (1): an easing rise to the peak as he lowers himself, then a
+ *           fast drop to hands off (0)
+ */
+export function spikeShape(liveCfg, kind, peak, x) {
+  const { standPeakAt, sitPeakAt } = liveCfg.spike;
+  if (kind === "stand") {
+    if (x < standPeakAt) return peak * Math.sin((Math.PI / 2) * (x / standPeakAt));
+    return 1 + (peak - 1) * (1 + Math.cos(Math.PI * ((x - standPeakAt) / (1 - standPeakAt)))) / 2;
+  }
+  if (x < sitPeakAt) return 1 + (peak - 1) * (1 - Math.cos(Math.PI * (x / sitPeakAt))) / 2;
+  return peak * Math.cos((Math.PI / 2) * ((x - sitPeakAt) / (1 - sitPeakAt)));
+}
+
+/**
+ * The factor a one-second sample carries in second `i` (0-based) of a spike: the mean of that
+ * second's readings, as the firmware averages its load cell readings into one sample a second.
+ * So the highest sample is a little under the push's own highest moment.
+ */
+export function spikeSecondFactor(liveCfg, spike, i) {
+  const n = liveCfg.spike.readingsPerSecond;
+  let sum = 0;
+  for (let j = 0; j < n; j++) sum += spikeShape(liveCfg, spike.kind, spike.peak, (i + (j + 0.5) / n) / spike.seconds);
+  return sum / n;
+}
+
 /**
  * What the sensors read in one second of one kind: "walk", "lean" (standing with weight on the
- * walker) or anything else (hands off). `second` picks the scatter, so the same second always
- * gives the same reading. Used by the loop below and by the window's Start and Stop
- * (gui-control.mjs), so walking is the same walking either way.
+ * walker), "stand" or "sit" (a sit-to-stand spike, which needs `spike`), or anything else (hands
+ * off). `second` picks the scatter, so the same second always gives the same reading. Used by the
+ * loop below and by the window's Start and Stop (gui-control.mjs), so walking is the same walking
+ * either way.
  */
-export function liveReading(liveCfg, second, kind, wheelSensors = 2) {
+export function liveReading(liveCfg, second, kind, wheelSensors = 2, spike = null) {
   const n = (channel) => noise(second, channel) + noise(second, channel + 10) + noise(second, channel + 20) - 1.5; // about -1.5 to 1.5, bell-shaped
   const share = liveCfg.leftShare + n(3) * 0.02;
   let weight = 0, counts = 0;
@@ -56,6 +103,9 @@ export function liveReading(liveCfg, second, kind, wheelSensors = 2) {
     counts = Math.max(1, Math.round(liveCfg.countsPerSecond + 1.5 * Math.sin(second / 13) + n(2)));
   } else if (kind === "lean") {
     weight = liveCfg.walkingLb * liveCfg.standingFactor + n(1) * 2;
+  } else if ((kind === "stand" || kind === "sit") && spike) {
+    // A push with the wheels still: the usual scatter and the usual left and right share.
+    weight = liveCfg.walkingLb * spikeSecondFactor(liveCfg, spike, second - spike.from) + n(1) * liveCfg.scatterLb;
   } else {
     weight = n(1) * 0.2; // hands off: about zero
   }
@@ -69,13 +119,46 @@ export function liveReading(liveCfg, second, kind, wheelSensors = 2) {
 }
 
 /**
- * What the sensors read in the second at tMs: {l, r, lc, rc, phase}. A walk, a pause leaning on
- * the walker, a second walk, then hands off for long enough that the device goes to sleep; the
- * next loop's first wheel count wakes it.
+ * The spike the loop is in at `second` (counted from the loop's first walking second; it may be
+ * negative), or null. Each hands-off phase begins with a sit-down and ends with the stand-up of
+ * the use that follows it, so the loop's walks and its lean keep their seconds. The lean is a
+ * standing pause: no spike there. `salt` gives a restarted loop spikes of its own.
+ */
+export function loopSpikeAt(liveCfg, second, salt = 0) {
+  const plan = loopPlan(liveCfg);
+  const loop = Math.floor(second / plan.seconds);
+  const s = second - loop * plan.seconds;
+  const index = plan.phases.findIndex((p) => s >= p.from && s < p.to);
+  const phase = plan.phases[index];
+  if (phase.kind !== "idle") return null;
+  const occurrence = loop * plan.phases.length + index;
+  const sit = spikeOf(liveCfg, "sit", loop * plan.seconds + phase.from, salt + occurrence);
+  if (second < sit.from + sit.seconds) return sit;
+  // The stand-up belongs to the use it begins: the next phase's occurrence.
+  const { seconds } = spikeNumbers(liveCfg, "stand", salt + occurrence + 1);
+  const stand = spikeOf(liveCfg, "stand", loop * plan.seconds + phase.to - seconds, salt + occurrence + 1);
+  return second >= stand.from ? stand : null;
+}
+
+/** How many seconds of stand-up come before the loop's first walking second. */
+export function loopLeadSeconds(liveCfg, salt = 0) {
+  return -loopSpikeAt(liveCfg, -1, salt).from;
+}
+
+/** The loop's reading in `second`, counted from its first walking second (negative: the stand-up before it). */
+export function loopReading(liveCfg, second, wheelSensors = 2, salt = 0) {
+  const spike = loopSpikeAt(liveCfg, second, salt);
+  return liveReading(liveCfg, second, spike ? spike.kind : phaseAt(liveCfg, second).kind, wheelSensors, spike);
+}
+
+/**
+ * What the sensors read in the second at tMs: {l, r, lc, rc, phase}. `startMs` is the loop's first
+ * walking second. A walk, a pause leaning on the walker, a second walk, a sit-down spike, hands
+ * off for long enough that the device goes to sleep, then the stand-up spike of the next loop,
+ * which wakes it at the device's next 5-second check for weight (or the first wheel count does).
  */
 export function livePhysical(liveCfg, startMs, tMs, wheelSensors = 2) {
-  const second = Math.floor((tMs - startMs) / 1000);
-  return liveReading(liveCfg, second, phaseAt(liveCfg, second).kind, wheelSensors);
+  return loopReading(liveCfg, Math.floor((tMs - startMs) / 1000), wheelSensors);
 }
 
 export class LiveDevice {

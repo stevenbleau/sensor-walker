@@ -218,33 +218,54 @@ test("the command: starts in about a second, uploads as the device, obeys Stop a
   const responses = [];
   for (const name of ["", "gui.css", "gui.js", "scene.js", "rig.js", "man.svg", "walker.svg"]) responses.push((await ask(url.port, url.pathname + name)).text);
 
-  // Walking: one upload a second with the token in its header and the reading in its body.
+  // One upload a second with the token in its header and the reading in its body. The run begins
+  // with the loop's stand-up, 7 seconds (config: the first occurrence): weight on the back legs,
+  // wheels still, every second a sample. The device is awake, so it records all of it.
+  const WALK_MAX_LB = 117.5;      // the highest reading walking can give: 106 + 4 + 1.5 x 5 (config.mjs, live)
+  const total = (r) => r.body.now.l + r.body.now.r;
   await until("three uploads", () => received.length >= 3 && page.states.some((s) => s.uploads.sent >= 3));
   for (const r of received) {
     assert.deepEqual([r.path, r.token], ["/functions/v1/ingest", TOKEN]);
     assert.deepEqual(Object.keys(r.body), ["firmware", "sent_at", "samples", "events", "command_results", "now"]);
     assert.equal(r.body.firmware, "0.5.0-sim");
   }
+  assert.deepEqual([received.at(-1).body.now.moving, received.at(-1).body.now.lc, received.at(-1).body.now.in_use, received.at(-1).body.samples.length], [false, 0, true, 1]);
+  const standing = page.states.at(-1);
+  assert.deepEqual([standing.state, standing.doing, standing.walkingAsked, standing.handsOn], ["in use, not moving", "stand", true, true]);
+  await until("walking after the stand-up", () => received.at(-1).body.now.lc > 0 && page.states.at(-1).state === "walking");
+  const firstWalking = received.findIndex((r) => r.body.now.lc > 0);
+  assert.equal(firstWalking, 7, "seven seconds of standing up, then the first wheel count");
+  assert.ok(Math.max(...received.slice(0, 7).map(total)) > WALK_MAX_LB, "the stand-up's highest second is over any walking reading");
   assert.deepEqual([received.at(-1).body.now.moving, received.at(-1).body.samples.length], [true, 1]);
   const walking = page.states.at(-1);
-  assert.deepEqual([walking.state, walking.mode, walking.walkingAsked, walking.simulated, walking.limit], ["walking", "auto", true, true, null]);
+  assert.deepEqual([walking.state, walking.doing, walking.mode, walking.walkingAsked, walking.simulated, walking.limit], ["walking", null, "auto", true, true, null]);
   assert.deepEqual(walking.where, { kind: "local", address: ingestUrl });
   assert.deepEqual([walking.leftLb, walking.rightLb], [received.at(-1).body.now.l, received.at(-1).body.now.r].map((x) => Math.max(0, x)), "the window shows the reading that was uploaded");
 
-  // Stop: the answer is the new state at once; the next readings have no wheel counts and no weight.
+  // Stop: the answer is the new state at once. He sits down (3 to 8 seconds: a spike of weight,
+  // no wheel counts), and then the readings have no weight.
   const stopped = await control(url, "stop");
   responses.push(stopped.text);
-  assert.deepEqual([stopped.status, JSON.parse(stopped.text).mode, JSON.parse(stopped.text).walkingAsked], [200, "manual", false]);
+  assert.deepEqual([stopped.status, JSON.parse(stopped.text).mode, JSON.parse(stopped.text).walkingAsked, JSON.parse(stopped.text).doing], [200, "manual", false, "sit"]);
   const mark = received.length;
-  await until("two uploads after Stop", () => received.length >= mark + 3);
+  await until("hands off after the sit-down", () => received.length >= mark + 3 && Math.abs(total(received.at(-1))) < 1);
   const still = received.at(-1).body.now;
   assert.deepEqual([still.lc, still.rc, still.in_use], [0, 0, true]);
-  assert.ok(Math.abs(still.l + still.r) < 1);
-  await until("the window to follow", () => page.states.at(-1).moving === false && page.states.at(-1).handsOn === false);
-  // Start: walking again.
-  responses.push((await control(url, "start")).text);
+  // What came after the press (the upload under way when it was pressed may still be a walking one).
+  const sitDown = received.slice(mark + 1, -1);
+  assert.ok(sitDown.length >= 3 && sitDown.length <= 9, `${sitDown.length} seconds of sitting down`);
+  assert.ok(sitDown.every((r) => r.body.now.lc === 0 && r.body.samples.length === 1));
+  assert.ok(Math.max(...sitDown.map(total)) > WALK_MAX_LB, "the sit-down's highest second is over any walking reading");
+  await until("the window to follow", () => page.states.at(-1).moving === false && page.states.at(-1).handsOn === false && page.states.at(-1).doing === null);
+  // Start: the answer is the new state at once. He stands up (a spike, no wheel counts), then walks.
+  const again = await control(url, "start");
+  responses.push(again.text);
+  assert.deepEqual([JSON.parse(again.text).walkingAsked, JSON.parse(again.text).doing], [true, "stand"]);
   const mark2 = received.length;
   await until("walking again", () => received.length >= mark2 + 2 && received.at(-1).body.now.lc > 0 && page.states.at(-1).moving === true);
+  const standUp = received.slice(mark2 + 1).filter((r) => r.body.now.lc === 0 && total(r) > 4);
+  assert.ok(standUp.length >= 3 && standUp.length <= 8, `${standUp.length} seconds of standing up`);
+  assert.ok(Math.max(...standUp.map(total)) > WALK_MAX_LB, "the stand-up's highest second is over any walking reading");
   const auto = await control(url, "auto");
   responses.push(auto.text);
   assert.equal(JSON.parse(auto.text).mode, "auto");

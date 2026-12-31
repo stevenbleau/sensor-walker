@@ -68,6 +68,9 @@ export const history = {
 // The live fake device (`npm run sim:live`): one upload a second in real time, like firmware 0.5.0
 // with UPLOAD_INTERVAL_S 1. It runs this loop again and again. The device's own rules decide when
 // it sleeps (2 minutes with no use), so the hands-off phase is longer than that. [assumed] all of it
+// Every stretch of use begins with a stand-up spike and ends with a sit-down spike (`spike`): the
+// sit-down takes the first seconds of the hands-off phase and the stand-up its last seconds, so
+// the walks and the lean are the same seconds as before.
 export const live = {
   firmware: "0.5.0-sim",       // marks every upload as coming from the simulator
   loop: [
@@ -81,6 +84,15 @@ export const live = {
   scatterLb: 5,                    // second-to-second scatter while walking
   leftShare: 0.52,                 // the left leg's share of the weight
   countsPerSecond: 13,             // per wheel: about 1.45 mph at 50 mm a count
+  // Sit to stand (Steven, 2026-12-30: "spike with weight right when starting and stopping usage
+  // ... probably 3-8 seconds").
+  spike: {
+    seconds: [3, 8],               // [assumed] each spike lasts 3 to 8 whole seconds, a different length each time: Steven's "probably 3-8 seconds"
+    peakFactor: [1.4, 1.8],        // [assumed] the push at its highest, as a factor of walkingLb: 148 to 191 lb on the two back legs, which keeps each cell under the 110 lb the bench test loads it to (plan section 10, milestone 6) and far under its 441 lb (200 kg, plan section 4)
+    standPeakAt: 0.25,             // [assumed] a stand-up peaks a quarter of the way in: a fast rise, then an easing fall to the walking level
+    sitPeakAt: 0.6,                // [assumed] a sit-down peaks past its middle: an easing rise as he lowers himself, then a fast drop to hands off
+    readingsPerSecond: 10,         // a sample is the mean of that second's readings, as the firmware averages its HX711 (plan section 6)
+  },
   uploadTimeoutMs: 4000,           // give up on one upload after this; its samples go with the next
   maxSamplesPerUpload: 300,        // a backlog drains 5 minutes an upload
 };

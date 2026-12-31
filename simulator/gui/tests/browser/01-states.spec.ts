@@ -183,7 +183,7 @@ test("every state of the window: the man follows the device, the words and numbe
     expect(Number(await page.locator("#scene #walker_near").getAttribute("opacity")), "the walker is dimmed").toBeLessThan(0.5);
     expect(Number(await page.locator("#scene #walker_far").getAttribute("opacity"))).toBeLessThan(0.5);
     const sentAsleep = await page.getByTestId("sent").textContent();
-    await s.show(340);
+    await s.show(336);
     await expect(page.getByTestId("sent")).toHaveText(sentAsleep!);   // nothing is uploaded while it sleeps
     await page.waitForTimeout(600);
     const still2 = await transforms(page);
@@ -192,14 +192,49 @@ test("every state of the window: the man follows the device, the words and numbe
     await always(page, "asleep");
     await shot(page, "asleep");
 
+    // ---- he stands up while the walker sleeps (the loop's stand-up: seconds 340 to 344). The
+    // walker looks for weight in seconds 338 and 343, so in 341 it is still asleep: the device's
+    // word stays, there are no readings, nothing is uploaded, and the simulator's note says what
+    // he is doing. His hands are on the grips.
+    v = await s.show(341);
+    expect([v.state, v.asleep, v.doing, v.handsOn, v.leftLb]).toEqual(["asleep", true, "stand", true, null]);
+    await expect(page.getByTestId("state")).toHaveText("Walker asleep");
+    await expect(page.getByTestId("state-note")).toHaveText("Standing up: he pushes down on the walker, wheels still. The walker is asleep until its next check for weight, every 5 seconds.");
+    await expect(page.getByRole("button", { name: "Stop walking" })).toBeEnabled();
+    await expect(page.getByTestId("left")).toHaveText("–");
+    await expect(page.getByTestId("sent")).toHaveText(sentAsleep!);
+    await page.waitForTimeout(3000);
+    expect(await handFromGrip(page), "standing up, the hands are on the grips").toBeLessThan(45);
+    await always(page, "standing up, walker asleep");
+    await shot(page, "standing-up-asleep");
+    // Second 343: it looked, found the weight and woke. The readings are the device's own.
+    v = await s.show(343);
+    expect([v.state, v.asleep, v.doing, v.handsOn, v.moving]).toEqual(["in use, not moving", false, "stand", true, false]);
+    await expect(page.getByTestId("state")).toHaveText("In use, not moving");
+    await expect(page.getByTestId("state-note")).toHaveText("Standing up: he pushes down on the walker, wheels still. Then he walks.");
+    await expect(page.getByTestId("left")).toHaveText(v.leftLb.toFixed(1));
+    await expect(page.getByTestId("right")).toHaveText(v.rightLb.toFixed(1));
+    await expect(page.getByTestId("speed")).toHaveText("0.0");
+    expect(v.leftLb + v.rightLb).toBeGreaterThan(100);
+    await always(page, "standing up");
+    await shot(page, "standing-up");
+
     // ---- the button, the space bar and the switch send what they say
+    // Pressed while he is standing up in the loop: he goes on standing up (to second 344), then walks.
+    await page.getByRole("button", { name: "Stop walking" }).click();
+    await expect(page.getByRole("button", { name: "Start walking" })).toBeVisible();
     await page.getByRole("button", { name: "Start walking" }).click();
     await expect(page.getByRole("button", { name: "Stop walking" })).toBeVisible();
     await expect(page.getByRole("switch", { name: "Automatic loop" })).not.toBeChecked();
-    v = await s.show(343);
-    expect([v.state, v.mode]).toEqual(["walking", "manual"]);
+    expect(s.pressed.splice(0)).toEqual(["stop", "start"]);
+    v = await s.show(346);
+    expect([v.state, v.mode, v.doing]).toEqual(["walking", "manual", null]);
     await expect(page.getByTestId("state")).toHaveText("Walking");
     await expect(page.locator("#session-label")).toHaveText("This session");
+    await page.getByRole("button", { name: "Stop walking" }).click();
+    await expect(page.getByRole("button", { name: "Start walking" })).toBeVisible();
+    await page.getByRole("button", { name: "Start walking" }).click();
+    await expect(page.getByRole("button", { name: "Stop walking" })).toBeVisible();
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("Space");
     await expect(page.getByRole("button", { name: "Start walking" })).toBeVisible();
@@ -209,12 +244,12 @@ test("every state of the window: the man follows the device, the words and numbe
     await page.getByTestId("toggle").focus();
     await page.keyboard.press("Space");
     await expect(page.getByRole("button", { name: "Start walking" })).toBeVisible();
-    expect(s.pressed).toEqual(["start", "stop", "start", "stop"]);
+    expect(s.pressed).toEqual(["stop", "start", "stop", "start", "stop"]);
     await page.getByRole("switch", { name: "Automatic loop" }).focus();
     await page.keyboard.press("Space");
     await expect(page.getByRole("switch", { name: "Automatic loop" })).toBeChecked();
     expect(s.pressed.at(-1)).toBe("auto");
-    await expect(page.getByRole("button", { name: "Stop walking" })).toBeVisible();   // the loop begins with a walk
+    await expect(page.getByRole("button", { name: "Stop walking" })).toBeVisible();   // he was on his feet: the loop begins with its walk
 
     // ---- the keyboard: every control can be reached and shows where the focus is
     await page.locator("body").click({ position: { x: 5, y: 5 } });
@@ -233,6 +268,37 @@ test("every state of the window: the man follows the device, the words and numbe
     }
     expect(focused).toEqual(["toggle", "auto", "live-link"]);
     await shot(page, "focus");
+
+    // ---- Stop: the button answers at once, he sits down (a spike of weight, wheels still), then hands off.
+    // The sit-down that begins in second 351 is 4 seconds long: 351 to 354.
+    v = await s.show(350);
+    expect([v.state, v.mode]).toEqual(["walking", "auto"]);
+    await page.getByRole("button", { name: "Stop walking" }).click();
+    await expect(page.getByRole("button", { name: "Start walking" })).toBeVisible();
+    await expect(page.getByTestId("state-note")).toHaveText("Sitting down: he lowers himself with his weight on the walker, wheels still. Then hands off.");
+    await expect(page.getByTestId("state")).toHaveText("Walking");   // the device's own word: its newest reading is still second 350
+    const sitting: number[] = [];
+    for (let at = 351; at <= 354; at++) {
+      v = await s.show(at);
+      expect([v.doing, v.handsOn, v.moving, v.state], `second ${at}`).toEqual(["sit", true, false, at === 351 ? "walking" : "in use, not moving"]);
+      sitting.push(v.leftLb + v.rightLb);
+      if (at === 353) {
+        await expect(page.getByTestId("state")).toHaveText("In use, not moving");
+        await expect(page.getByTestId("left")).toHaveText(v.leftLb.toFixed(1));
+        await expect(page.getByTestId("speed")).toHaveText("0.0");
+        await page.waitForTimeout(2500);
+        expect(await handFromGrip(page), "sitting down, the hands are on the grips").toBeLessThan(45);
+        await always(page, "sitting down");
+        await shot(page, "sitting-down");
+      }
+    }
+    // Over anything walking reads (117.5 lb at most), then a drop.
+    expect(Math.max(...sitting)).toBeGreaterThan(117.5);
+    expect(sitting.at(-1)!).toBeLessThan(Math.max(...sitting) - 30);
+    v = await s.show(355);
+    expect([v.doing, v.handsOn, v.state]).toEqual([null, false, "in use, not moving"]);
+    await expect(page.getByTestId("state-note")).toHaveText("Hands off. It still counts as in use for 10 seconds after the last wheel count.");
+    expect(v.leftLb + v.rightLb).toBeLessThan(1);
   } finally {
     await s.close();
   }
@@ -314,17 +380,23 @@ test("a hosted project: the time left, more time, the end, and an upload error i
     await page.keyboard.press("Space");
     expect(s.pressed).toEqual([]);
 
-    // More time: the loop starts again.
+    // More time: the loop starts again with its stand-up, 4 seconds long (1,051 to 1,054). The
+    // walker, asleep since second 988, looks for weight in 1,048 and 1,053: it wakes in 1,053.
     await page.getByRole("button", { name: "15 more minutes" }).click();
     expect(s.pressed).toEqual(["extend"]);
     await expect(page.getByTestId("time-left")).toHaveText(/^Time left 1[45]:\d\d$/);
     await expect(page.getByRole("button", { name: "Stop walking" })).toBeEnabled();
+    v = await s.show(15 * 60 + 152);
+    expect([v.state, v.doing]).toEqual(["asleep", "stand"]);
     v = await s.show(15 * 60 + 153);
+    expect([v.state, v.doing]).toEqual(["in use, not moving", "stand"]);
+    await expect(page.getByTestId("state-note")).toHaveText("Standing up: he pushes down on the walker, wheels still. Then he walks.");
+    v = await s.show(15 * 60 + 155);
     await expect(page.getByTestId("state")).toHaveText("Walking");
 
     // A refused token: said so, and nothing can be pressed.
     s.fail(401);
-    v = await s.show(15 * 60 + 156);
+    v = await s.show(15 * 60 + 158);
     expect(v.stopped).toBe(true);
     await expect(page.getByTestId("error")).toHaveText("The project refused the walker's token. Uploads have stopped.");
     await expect(page.getByTestId("toggle")).toBeDisabled();

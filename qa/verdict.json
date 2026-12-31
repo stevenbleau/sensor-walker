@@ -1,22 +1,32 @@
 {
-  "phase": "2-m9",
+  "phase": "2-m10",
   "result": "PASS",
   "must_fail": [],
   "should_notes": [
-    "web/tests/e2e/13-live.spec.ts 'last session on Live is the session Activity lists': fails in the first ~7 minutes after the walker's local midnight (America/Chicago). The note gets a 'yesterday ' prefix and wraps to two lines in the Live stat tile at 1440 and phone; the test allows the prefix for the text but its one-line check then fails. check:m3 failed once at 00:0x, passed 123/123 once rerun after 00:08. Fix: let the tile hold the longer note, or make the test avoid midnight. Role: app-engineer.",
-    "live_feed scans only about (min_walk_seconds+2) x walk_gap_seconds plus the moving window of samples (about 12 minutes of rows with the defaults) per call, so once a second is cheap; no test measures it. Note only.",
-    "Old-database fallback is tested (unit and browser, old-shape session and no session): page shows the latest stored walk by the same rule. No hollow session-rule test found; the five re-pointed tests were honestly re-pointed with hand-worked numbers. The two switch-choice edits only add 'Activity' to a list and weaken nothing.",
-    "Docs state the one rule; hosted.md still says 10 migrations pushed (true of the hosted database), so it does not claim the new one is there. Time zones for the live window follow the walker's zone through the same stored walks; wheel_sensors=1 is covered by the distance formula in the migration but only lightly by tests.",
-    "Question for Steven: the Live tile note wraps just after local midnight; accept it or shorten the wording?"
+    "Re-check after fix 74c9d87 (only web/tests/e2e/13-live.spec.ts and docs/checks.md): the two sim:live tests are honestly re-pointed. 'feeds the Live page' still bounds every walking reading at 85 to 127 lb (all readings after the walk begins) and now also asserts the stand-up was seen (weight over 127 and under 199 with wheels still and no walk time). 'status card does not change' waits the stand-up's length, then asserts speed over 0.5 and weight under 127. Nothing deleted or loosened.",
+    "Fixture simulator/tests/fixtures/main-loop.json regenerated from main's own code: 345 rows per wheel setting, 0 mismatches. It is main's output, not the new code's.",
+    "Device rules unchanged (LiveDevice differs only by a comment). By hand: asleep at loop second 298, it looks at 303 ... 343; a 6 s stand-up begins 339 and is seen at 343 (4 lost); a 7 s one begins 338 and is seen at once (0 lost). Docs match, and the test runs the real device over 300 loops.",
+    "Docs figures table matches the summary SQL (moving = wheel in this or the previous second; peak and average weight over moving seconds only). Minor: the sit-down's first second can read about 135 lb with scatter, the docs say about 132.",
+    "Peak 1.4 to 1.8 times 106 lb = 148 to 191 lb, at most about 198 lb total with scatter; one cell at most 109 lb against the 110 lb bench range (margin about 1 lb) and the 441 lb cell.",
+    "Screenshots read well: stand-up rises fast to about 145 lb and eases to walking, sit-down rises to about 180 lb then drops to 0; SIMULATED DATA visible in the window; notes 'Standing up' and 'Sitting down' fit without overlap.",
+    "check:m3 first run: 1 failure, phone run of 13-live 'awake and not in use...', a Playwright 'route.fetch: Test ended' teardown race (the wide run of it passed); rerun: 125 passed, 0 failed.",
+    "All spike values marked [assumed]; no hardware claim. sim:year, ingest, migrations and firmware untouched (diff against main). Scan of the branch for secrets, tokens, emails and home paths: clean."
   ],
   "checks": [
-    {"check": "Activity: fourth choice, day headline equals sum of listed sessions, count equals rows, sessions list", "test": "web/tests/e2e/14-activity.spec.ts and web/tests/unit/activity.test.ts", "result": "pass"},
-    {"check": "Activity: midnight, 23 and 25 hour days, empty versus data, no judging words", "test": "web/tests/unit/activity.test.ts, 14-activity.spec.ts, 10-distance.spec.ts wording test", "result": "pass"},
-    {"check": "Session rule: 59 s and 60 s gap, 9 s and 10 s minimum read from app_config, first seconds never step back, late batch joins, other user invisible, security invoker", "test": "supabase/tests/11_live_session_rule.test.mjs", "result": "pass"},
-    {"check": "Old database answer does not break the page", "test": "web/tests/unit/live.test.ts and 13-live.spec.ts older database", "result": "pass"},
-    {"check": "Simulator: --no-limit never ends, conflict with --minutes refused, hosted default 15 minutes, countdown in hours", "test": "simulator/gui/tests/01_control.test.mjs and browser states spec", "result": "pass"},
-    {"check": "check:m1 66, m2 40, m4 28 plus firmware 7 and 3, live (db 19, firmware 3, sim 12, web 98 unit and 20 browser), pages 18 and 6 and 18, gui 25 and 6, m3 98 unit and 4 db and 123 browser", "test": "npm run check:*", "result": "pass"}
+    { "check": "check:m1", "test": "supabase database tests", "result": "pass (66/66)" },
+    { "check": "check:m2", "test": "ingest and summaries", "result": "pass (45/45)" },
+    { "check": "check:m4", "test": "m4 suites", "result": "pass (3, 7, 3 and 28)" },
+    { "check": "check:live", "test": "db, firmware, sim suites, web unit, browser", "result": "pass (sim 19+3+17, web 98 unit, 22 browser)" },
+    { "check": "check:pages", "test": "pages suites", "result": "pass (18 tests, 6 unit, 18 browser)" },
+    { "check": "check:gui", "test": "gui suites and browser specs", "result": "pass (29 tests, 6 browser)" },
+    { "check": "check:m3", "test": "m3 suites and web e2e", "result": "pass on rerun (125 passed); first run 1 teardown race, 124 passed" },
+    { "check": "spike lengths 3 to 8 s, not all equal, repeatable, peaks, wheels still, push shape", "test": "simulator/tests/06_live.test.mjs", "result": "pass" },
+    { "check": "loop reads as on main", "test": "06_live.test.mjs against main-loop.json", "result": "pass, fixture verified against main" },
+    { "check": "sleeping walker wake rule", "test": "06_live.test.mjs, 300 loops through the real device", "result": "pass" },
+    { "check": "manual Start and Stop, press during a spike", "test": "simulator/gui/tests/01_control.test.mjs", "result": "pass" },
+    { "check": "whole loop accepted by ingest", "test": "06_live.test.mjs", "result": "pass" },
+    { "check": "yesterday note on one line, tested just after the walker's midnight", "test": "web/tests/e2e/13-live.spec.ts", "result": "pass" }
   ],
-  "critic_model": "none run; judged by qa-critic from screenshots and tests",
-  "date": "2026-12-30"
+  "critic_model": "none run",
+  "date": "2026-12-31"
 }

@@ -12,6 +12,10 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 // @ts-expect-error no type declarations for the simulator modules
 import { authAdmin, createSimulatedWalker, postIngest } from "../../../simulator/lib/stack.mjs";
+// @ts-expect-error no type declarations for the simulator modules
+import { live as liveCfg } from "../../../simulator/config.mjs";
+// @ts-expect-error no type declarations for the simulator modules
+import { loopLeadSeconds } from "../../../simulator/lib/live-device.mjs";
 import { JUDGING, repoRoot, reportDir, signIn, simLogin, withDb, type Db } from "../support";
 
 const EMAIL = "simulated-live-user@example.test";
@@ -43,13 +47,24 @@ async function removeRig(d: Db) {
   await d.query("delete from public.walkers where is_simulated and label = $1", [LABEL]);
 }
 
+/**
+ * A time zone in which the local hour is `hour` right now. So "just after midnight" (hour 0) and
+ * "the middle of the day" (hour 12) can both be tested at any real time of day, with the real
+ * clock, the real database and real uploads: the walker simply lives where it is that time.
+ * Etc/GMT names have the sign the other way round: Etc/GMT+5 is five hours behind UTC.
+ */
+function zoneWhereTheHourIs(hour: number): string {
+  const east = ((hour - new Date().getUTCHours() + 36) % 24) - 12;   // -12 to +11 hours from UTC
+  return east === 0 ? "Etc/UTC" : `Etc/GMT${east < 0 ? "+" : "-"}${Math.abs(east)}`;
+}
+
 /** A simulated login that sees exactly one new simulated walker, which has never uploaded. */
-async function makeRig(): Promise<Rig> {
+async function makeRig(zone: string = ZONE): Promise<Rig> {
   return withDb(async (d) => {
     await removeRig(d);
     const password = "pw-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
     const user = await authAdmin("users", { method: "POST", body: { email: EMAIL, password, email_confirm: true, app_metadata: { simulated: true } } });
-    const walker = await createSimulatedWalker(d, { label: LABEL, timeZone: ZONE });
+    const walker = await createSimulatedWalker(d, { label: LABEL, timeZone: zone });
     await d.query("insert into public.walker_access (user_id, walker_id) values ($1, $2)", [user.id, walker.id]);
     return { email: EMAIL, password, walkerId: walker.id, token: walker.token };
   });
@@ -309,6 +324,24 @@ async function oneLine(page: Page, testId: string) {
   expect(height, `${testId} takes more than one line at ${page.viewportSize()!.width}`).toBeLessThanOrEqual(line + 0.5);
 }
 
+/**
+ * The session's note is one line and lies inside its tile, at this width and at a second one of
+ * the same kind (a narrower phone, a narrower desktop: at 1280 the four tiles are at their narrowest).
+ */
+async function noteFitsItsTile(page: Page) {
+  const original = page.viewportSize()!;
+  for (const width of [original.width, original.width < 700 ? 360 : 1280]) {
+    await page.setViewportSize({ width, height: original.height });
+    await oneLine(page, "live-session-note");
+    const over = await page.getByTestId("live-session-note").evaluate((e) => {
+      const note = e.getBoundingClientRect(), tile = e.closest(".stat")!.getBoundingClientRect();
+      return Math.max(tile.left - note.left, note.right - tile.right);
+    });
+    expect(over, `the note is ${over} px wider than its tile at ${width}`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize(original);
+}
+
 const sessionStat = (page: Page) => page.getByTestId("live-session-distance").locator("xpath=ancestor::div[contains(@class,'stat')][1]");
 
 test("this session: feet of the current session, which is the walk; an earlier walk is not in it; last session when silent or asleep; it goes on after a short pause", async ({ page }) => {
@@ -393,18 +426,17 @@ test("this session: feet of the current session, which is the walk; an earlier w
 });
 
 /** The walker's local date of a moment, as the app's addresses write it. */
-const localDate = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+const localDate = (ms: number, zone: string = ZONE) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 
-test("last session on Live is the session Activity lists: same start, same distance, same length", async ({ page }) => {
-  test.setTimeout(90_000);
-  const rig = await makeRig();
+/**
+ * Two sessions, both over, the walker awake and not in use now. The Live page's last session is
+ * the later one, and Activity lists it with the same start, distance and length. `lastStart` is
+ * when the later one (220 seconds) began; the earlier one (40 seconds) began 14 minutes before it.
+ */
+async function lastSessionOnBothPages(page: Page, zone: string, lastStart: number, startedYesterday: boolean) {
+  const rig = await makeRig(zone);
   await signIn(page, rig);
-
-  // Two sessions, both over: 40 seconds that ended twenty minutes ago, and 220 seconds that ended
-  // three minutes ago. The walker is awake and not in use now.
-  const now = Math.floor(Date.now() / 1000) * 1000;
-  const first = Array.from({ length: 40 }, (_, i) => walking(now - 1_240_000 + i * 1000));
-  const lastStart = now - 400_000;
+  const first = Array.from({ length: 40 }, (_, i) => walking(lastStart - 840_000 + i * 1000));
   const last = Array.from({ length: 220 }, (_, i) => walking(lastStart + i * 1000));
   await upload(rig.token, [...first, ...last]);
   await feed(rig.token, 2, "idle");
@@ -413,20 +445,25 @@ test("last session on Live is the session Activity lists: same start, same dista
   await expect(status(page)).toHaveText("Awake, not in use");
   await expect(sessionStat(page)).toHaveText(/^Last session235ft/);
   expect(await num(page, "live-session-distance")).toBe(220 * MM_PER_SECOND);
-  const started = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(lastStart)).toLowerCase().replace(/\s/g, " ");
+  const started = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(lastStart)).toLowerCase().replace(/\s/g, " ");
   const liveNote = (await page.getByTestId("live-session-note").innerText()).replace(/\s/g, " ");
-  // Just after midnight the app writes "yesterday" before the time; the time itself is the same.
-  expect(liveNote.replace(/^yesterday /, "")).toBe(`${started}, 3 min 40 s`);
+  // Today: when it started and how long it was. Started yesterday: the day and when it started;
+  // the length is left to Activity, so that the note stays on one line of the tile.
+  expect(liveNote).toBe(startedYesterday ? `yesterday ${started}` : `${started}, 3 min 40 s`);
+  // The length to the second is on the note either way, for a pointer and for a screen reader.
+  await expect(page.getByTestId("live-session-note")).toHaveAttribute("title", `${startedYesterday ? "Yesterday" : "Today"} ${started}, 3 min 40 s`);
   await oneLine(page, "live-session-note");
+  await noteFitsItsTile(page);
   // Nothing is in progress, so the walk tiles are empty and the session is not called "this".
   await expect(page.getByTestId("live-walk-distance")).toHaveText("–");
   await expect(page.locator("[data-testid=live-stats]")).not.toContainText("This session");
   await plainWording(page, "last session");
-  await shot(page, "last-session");
+  await noSidewaysScroll(page, "last session");
+  await shot(page, startedYesterday ? "last-session-yesterday" : "last-session");
 
   // Activity, the day it started on: the same session is the last row, with the same start, the
   // same distance to the millimetre and the same length to the second, in the same words.
-  await page.goto(`./#/day/${localDate(lastStart)}?m=activity`);
+  await page.goto(`./#/day/${localDate(lastStart, zone)}?m=activity`);
   const rows = page.getByTestId("session-row");
   await expect(rows.last().locator(".session-start")).toHaveText(new RegExp(`${started.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
   const row = rows.last();
@@ -438,6 +475,31 @@ test("last session on Live is the session Activity lists: same start, same dista
   const stored = await withDb(async (d) => (await d.query(
     "select started_at, walking_seconds, distance_mm from public.walks where walker_id = $1 order by started_at desc limit 1", [rig.walkerId])).rows[0]);
   expect([new Date(stored.started_at as string).getTime(), stored.walking_seconds, stored.distance_mm]).toEqual([lastStart, 220, 220 * MM_PER_SECOND]);
+}
+
+test("last session on Live is the session Activity lists: same start, same distance, same length", async ({ page }) => {
+  test.setTimeout(90_000);
+  // The walker is where it is about noon now, so the session, which ended three minutes ago, is
+  // today's whatever the real time of day.
+  const zone = zoneWhereTheHourIs(12);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  await lastSessionOnBothPages(page, zone, now - 400_000, false);
+});
+
+test("just after the walker's midnight, a last session that started yesterday says so on one line, and is the session Activity lists", async ({ page }) => {
+  test.setTimeout(90_000);
+  // QA, 2026-12-30: just after the walker's local midnight the note gained "yesterday" and took
+  // two lines of the tile. Here the walker is where midnight was less than an hour ago (at most
+  // an hour and a few seconds if the hour turns while this runs), and its last session began
+  // 4 minutes 40 seconds before that midnight and ended a minute before it.
+  const zone = zoneWhereTheHourIs(0);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(new Date(now)).map((x) => [x.type, Number(x.value)]));
+  expect(parts.hour, `it is hour ${parts.hour} in ${zone}`).toBeLessThanOrEqual(1);
+  const midnight = now - (parts.hour * 3600 + parts.minute * 60 + parts.second) * 1000;
+  const lastStart = midnight - 280_000;
+  expect(localDate(lastStart, zone)).not.toBe(localDate(now, zone));
+  await lastSessionOnBothPages(page, zone, lastStart, true);
 });
 
 test("the first ten seconds of a walk: this session counts up from the first second, is marked as under 10 s, and never steps back when it becomes a session", async ({ page }) => {
@@ -634,6 +696,21 @@ test("a hidden tab stops asking; shown again it catches up at once; the layout h
   }
 });
 
+// Every `sim:live` run begins with the stand-up: a push on the walker with the wheels still, then
+// the walk. Its length is repeatable (3 to 8 whole seconds, 7 for a run's first), so it is asked
+// of the simulator's own function instead of guessed.
+const STAND_UP_SECONDS: number = loopLeadSeconds(liveCfg);
+// Walking reads 106 lb, a slow rise and fall of 4 and scatter of at most 7.5: 94.5 to 117.5 lb.
+// The tests allow 85 to 127. A stand-up peaks at 1.4 to 1.8 times 106 with the same scatter:
+// under 199 lb.
+const WALKING_LB = [85, 127], SPIKE_MOST_LB = 199;
+
+/** One render of the Live page: the weight now, the speed now (0 with the wheels still) and the walk's walking seconds (0 before it). */
+const liveNow = (page: Page) => page.evaluate(() => {
+  const value = (id: string) => Number(document.querySelector(`[data-testid=${id}]`)?.getAttribute("data-value"));
+  return { weight: value("live-weight"), speed: value("live-speed"), walkTime: value("live-walk-time") };
+});
+
 /** Starts `npm run sim:live` for the saved simulated login; `stop` ends it and takes out what it added. */
 function runSimLive(minutes: number) {
   const login = simLogin();
@@ -666,8 +743,13 @@ test("while live, the status card does not change from one second to the next an
   try {
     await signIn(page, sim.login);
     await expect(status(page)).toHaveText("Live", { timeout: 20_000 });
-    await expect.poll(() => num(page, "live-walk-time")).toBeGreaterThanOrEqual(4);
+    // The run begins with the stand-up, wheels still: the 4 walking seconds come after it. The
+    // wait is the page's own walking time, allowed the stand-up's length on top of the usual 10 s.
+    await expect.poll(() => num(page, "live-walk-time"), { timeout: (STAND_UP_SECONDS + 10) * 1000 }).toBeGreaterThanOrEqual(4);
     await expect(page.getByTestId("live-speed")).not.toHaveText("–");
+    const walkingNow = await liveNow(page);
+    expect(walkingNow.speed).toBeGreaterThan(0.5);
+    expect(walkingNow.weight).toBeLessThan(WALKING_LB[1]);
 
     // Every 100 ms for 5 seconds: the card's text and box, and every live number's text and box.
     const samples = await page.evaluate(async (ids) => {
@@ -719,16 +801,37 @@ test("while live, the status card does not change from one second to the next an
 
 test("`npm run sim:live` feeds the Live page of the saved simulated login", async ({ page }) => {
   test.setTimeout(120_000);
-  const sim = runSimLive(0.3);
+  // Signed in before the device starts, so the page is watching from the run's first second.
+  await signIn(page, simLogin());
+  await expect(page).toHaveURL(/#\/live$/);
+  await expect(page.getByTestId("simulated-label")).toHaveText("Simulated data");
+  // The stand-up's seconds, then 17 seconds of walking (it ran 18 s, all walking, before the spikes).
+  const sim = runSimLive((STAND_UP_SECONDS + 17) / 60);
   try {
-    await signIn(page, sim.login);
-    await expect(page).toHaveURL(/#\/live$/);
-    await expect(page.getByTestId("simulated-label")).toHaveText("Simulated data");
-    // The loop starts with a walk: about 106 lb on the walker and counts on both wheels.
     await expect(status(page)).toHaveText("Live", { timeout: 20_000 });
-    await expect.poll(() => num(page, "live-weight")).toBeGreaterThan(85);
-    expect(await num(page, "live-weight")).toBeLessThan(127);
+    // The run begins with the stand-up: a push above anything walking reads, the wheels still and
+    // no walk begun. Every reading the page shows is kept, a look every 100 ms, until the walk has begun.
+    const seen: { weight: number; speed: number; walkTime: number }[] = [];
+    await expect.poll(async () => {
+      seen.push(await liveNow(page));
+      return seen[seen.length - 1].walkTime;
+    }, { timeout: (STAND_UP_SECONDS + 10) * 1000, intervals: [100] }).toBeGreaterThanOrEqual(1);
+    const standing = seen.filter((x) => x.walkTime === 0 && x.speed === 0);
+    const push = Math.max(...standing.map((x) => x.weight));
+    expect(push, `the stand-up, of ${JSON.stringify(seen)}`).toBeGreaterThan(WALKING_LB[1]);
+    expect(push).toBeLessThan(SPIKE_MOST_LB);
+    // Then the walk: about 106 lb on the walker and counts on both wheels. From here on every
+    // reading the page shows is a walking one, inside the walking range, for 4 more walking seconds.
     await expect.poll(() => num(page, "live-speed")).toBeGreaterThan(0.5);
+    const walked: { weight: number; speed: number; walkTime: number }[] = [];
+    await expect.poll(async () => {
+      walked.push(await liveNow(page));
+      return walked[walked.length - 1].walkTime;
+    }, { intervals: [100] }).toBeGreaterThanOrEqual(6);
+    for (const x of walked) {
+      expect(x.weight, JSON.stringify(walked)).toBeGreaterThan(WALKING_LB[0]);
+      expect(x.weight, JSON.stringify(walked)).toBeLessThan(WALKING_LB[1]);
+    }
     await expect.poll(() => attr(page, "live-weight-chart", "data-points")).toBeGreaterThanOrEqual(8);
     await expect.poll(() => num(page, "live-walk-time")).toBeGreaterThanOrEqual(8);
     await shot(page, "sim");

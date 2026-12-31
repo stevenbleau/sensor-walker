@@ -151,16 +151,23 @@ npm run sim:live -- --minutes 10    # or for 10 minutes
 It uploads to the local `ingest` once a second, in real time, as the simulated walker the saved login
 already sees, and behaves as firmware 0.5.0 does (`0.5.0-sim`): `now` in every upload, samples only
 while in use, one upload in flight, nothing dropped until the server confirms it, a last upload that
-says `sleeping`, then silence until it wakes. The loop, about 6 minutes, then again:
+says `sleeping`, then silence until it wakes. The run begins with a stand-up, then the loop, about
+6 minutes, again and again:
 
 | For | It does | The Live page shows |
 | --- | --- | --- |
+| 3 to 8 s | **Stands up**: a spike of weight, wheels still (below) | Live, speed 0.0, the weight graph jumps |
 | 90 s | Walks: about 106 lb, a little more on the left, both wheels turning | Live, speed, a walk growing |
-| 20 s | Stops and leans: about 122 lb, wheels still | Live, speed 0.0 |
+| 20 s | Stops and leans: about 122 lb, wheels still. A standing pause: no spike | Live, speed 0.0 |
 | 60 s | Walks again | Live |
-| 130 s | Hands off: under 1 lb. In use for 10 more seconds, then awake and idle | Awake, not in use |
-| 45 s | Asleep after 2 idle minutes; one last upload said so | Asleep since ... |
-| | Weight comes back: it wakes and the loop starts again | Live |
+| 3 to 8 s | **Sits down**: the wheels stop, a spike of weight, then a drop | Live, speed 0.0 |
+| about 125 s | Hands off: under 1 lb. In use for 10 seconds after the last wheel count, then awake and idle | Awake, not in use |
+| about 40 s | Asleep after 2 idle minutes; one last upload said so | Asleep since ... |
+| | He stands up again: the walker wakes at its next 5-second check for weight, and the loop starts again | Live |
+
+The sit-down takes the first seconds of the loop's 175 hands-off seconds and the next stand-up its
+last seconds, so the walks and the lean are the same seconds, with the same readings, as before the
+spikes (tested against the values main gave: `simulator/tests/fixtures/main-loop.json`).
 
 The numbers are in `simulator/config.mjs` (`live`). The readings are a fixed function of the time, so
 a rerun over the same seconds sends the same values and the server counts nothing twice.
@@ -184,6 +191,68 @@ unless they are this machine. Add `--wheel-sensors 1` if the walker was added wi
 walker with `npm run walker:add -- --simulated ...` so the web app labels it "Simulated data"
 (`docs/hosted.md`, which also says what leaving it running costs). This path is tested against the
 local stack by address and token; it has never been run against a hosted project.
+
+## Sit-to-stand spikes (Steven, 2026-12-30)
+
+"Can you make the simulation spike with weight right when starting and stopping usage since it will
+likely be used to sit to stand. Probably 3-8 seconds since there is a variable amount of time the
+person sits and stands."
+
+Every stretch of use in the live fake device (`sim:live`, and in `sim:gui` the loop and the button)
+begins with a stand-up and ends with a sit-down. `npm run sim:year` is unchanged.
+
+| | Stand-up | Sit-down |
+| --- | --- | --- |
+| Wheels | Still | Still (they have just stopped) |
+| Weight | From hands off: a fast rise to the peak a quarter of the way in, then an easing fall to the walking level | From the walking level: an easing rise to the peak past the middle, then a fast drop to hands off |
+| Length | 3 to 8 whole seconds, a different length each time | The same |
+| Peak | 1.4 to 1.8 times the walking weight, different each time | The same |
+
+- **Repeatable.** Length and peak come from the file's `noise` and the occurrence (which loop, or
+  the second the button was pressed in). The same occurrence always gives the same spike; there is
+  no random state.
+- **One sample is the mean of its second**, ten readings, as the firmware averages its load cells.
+  So the highest sample is a little under the push's own highest moment: 137 to 190 lb before
+  scatter. The usual scatter (up to 7.5 lb either way) and the usual left and right share apply.
+- **The numbers** are `live.spike` in `simulator/config.mjs`, all `[assumed]`.
+
+**The limits the peak respects.** One load cell is a 200 kg cell, 441 lb (plan section 4);
+`docs/wiring.md` gives no range of its own. The firmware flags a reading beyond 600 lb as out of
+range, and `ingest` refuses beyond 2,000 lb. The bench test loads each cell to 110 lb (plan section
+10, milestone 6). At the highest peak the two legs read at most 198 lb together and one cell at
+most 109 lb, so every reading is inside the bench range.
+
+### A sleeping walker misses the start of a stand-up
+
+The device's rules are not changed and not helped. Asleep, it wakes at a wheel count, or when it
+finds more than 4 lb at its check every 5 seconds. A stand-up has weight and no wheel count, so:
+
+| | What is recorded of the stand-up |
+| --- | --- |
+| Best | All of it: the stand-up begins in a second in which the walker looks |
+| Worst | Its first 4 seconds are lost. Of a stand-up of 3 or 4 seconds that is everything, and the first wheel count is what wakes the walker. Of a longer one only the easing tail is left: the push peaks a quarter of the way in, so its highest second is gone |
+| In the loop | The walker falls asleep at the same point of every loop, so the loss depends only on the length: 8 s loses 1, 7 s loses 0, 6 s loses 4, 5 s loses 3, 4 s loses 2, 3 s loses 1 |
+| Awake | Nothing is lost: within 2 minutes of the last use the walker is awake. The sit-down is always recorded whole |
+
+The simulator works in whole seconds. The real device also has to power its load cells and let
+them settle at each check (about 0.4 s, plan section 6), so on hardware expect up to about 5.4 s
+lost, and about 0.4 s at best. Only Steven can measure that.
+
+### What the spikes do to the web app's figures
+
+Read from the summary rules (plan section 5 and `supabase/migrations/20261228000003_summaries.sql`),
+and checked against the database by a whole loop sent through `ingest`
+(`simulator/tests/06_live.test.mjs`, "a whole loop through the local ingest"). Nothing in the web
+app or the database was changed to hide them.
+
+| Figure | Do spike seconds count? |
+| --- | --- |
+| Walking seconds, walking time | A second is a walking second when a wheel counted in it or in the second before. So a stand-up adds none. A sit-down adds exactly one: its first second, right after the last wheel count |
+| Average weight | Only walking seconds enter it, so only that one second does, and it reads about the walking level (the sit-down has only begun). Before the spikes that same second was a hands-off second of about 0 lb and was counted all the same, so a loop's walk now averages about 0.7 lb higher than it did |
+| Peak weight | The highest walking second. The spikes' peaks are not in it; only that one second could set it, at up to about 132 lb against 117 lb for walking |
+| Session and walk length, distance, speed | A session runs from the first wheel count to the second after the last. The stand-up before it is not in it, and no spike second has distance |
+| Active time | Every second in use, so it holds every recorded spike second: 5 to 15 seconds a loop |
+| Live page | The weight graph of the last two minutes draws every recorded second, so the spikes show there, and "Weight on the walker now" shows them as they happen |
 
 ## The window (`npm run sim:gui`; Steven, 2026-12-29)
 
@@ -209,26 +278,35 @@ seconds later, so a reload is not taken for a close.
 
 ### What the button does
 
-Left alone it runs the automatic loop exactly as `sim:live` does (walk, lean, walk, hands off, sleep,
-wake), and the man follows it.
+Left alone it runs the automatic loop exactly as `sim:live` does (stand up, walk, lean, walk, sit
+down, hands off, sleep, wake), and the man follows it.
 
 | Control | What happens |
 | --- | --- |
-| **Stop walking** (shown while he walks) | Takes over from the loop. He stops and takes his hands off the walker. From then on the walker does what the firmware does: in use for 10 more seconds (the wheel moved recently), then awake and not in use, asleep after 2 idle minutes with one last upload that says so, then no uploads |
-| **Start walking** (shown otherwise) | Takes over from the loop. He walks until stopped. If the walker was asleep its first wheel count wakes it, with the `wake` event the firmware sends |
+| **Stop walking** (shown while he walks or stands up) | Takes over from the loop. The wheels stop and he sits down: a spike of 3 to 8 seconds, then hands off. From then on the walker does what the firmware does: in use for 10 seconds after the last wheel count, then awake and not in use, asleep after 2 idle minutes with one last upload that says so, then no uploads |
+| **Start walking** (shown otherwise) | Takes over from the loop. He stands up (a spike of 3 to 8 seconds, wheels still), then walks until stopped. If the walker was asleep it wakes at its next 5-second check for weight, or at the first wheel count, with the `wake` event the firmware sends; it misses the seconds before that (above). On his feet already (the loop's lean), he just walks |
 | Space bar | The same button |
-| **Automatic loop** switch | On at the start. The button turns it off. Turning it on again starts the loop from its beginning (a walk) |
+| **Automatic loop** switch | On at the start. The button turns it off. Turning it on again starts the loop from its beginning: its stand-up when he is off the walker, its first walk when he is on his feet |
+
+The button answers at once: its label changes when it is pressed, and the note under the state says
+"Standing up" or "Sitting down" while the spike lasts. That note is the simulator's. The state
+above it stays the device's own word, so during a stand-up from sleep it reads "Walker asleep"
+until the walker has noticed. The press takes effect at the next whole second. Pressed again in the
+middle of a spike: Stop during a stand-up starts a sit-down, Start during a sit-down starts a
+stand-up, and the same button twice changes nothing. When a time limit ends he sits down too.
 
 Manual walking is the loop's walking phase, the same function (`liveReading(..., "walk")`): about
-106 lb, a little more on the left, about 13 counts a second on each wheel, the same scatter. Nothing
-new is made up, and the upload contract, `ingest` and the web app are unchanged.
+106 lb, a little more on the left, about 13 counts a second on each wheel, the same scatter. A
+manual spike is the loop's spike, the same function too. The upload contract, `ingest` and the web
+app are unchanged.
 
 ### What the window shows
 
 - The man and the walker, moved by the device's own readings: walking while the wheels count (his
   stride rate follows the speed), standing with his hands on the grips while there is weight on the
   back legs, standing with his hands at his sides when there is none, and the walker dimmed with
-  "Walker asleep" while it sleeps.
+  "Walker asleep" while it sleeps. During a spike he stands with his hands on the grips, also
+  while the walker is still asleep. There is no sitting artwork: he is not drawn on a chair.
 - The state in the device's words (Walking; In use, not moving; Awake, not in use; Walker asleep),
   speed, weight left and right, and the distance this session in feet. These are the numbers it
   uploads: left and right are the newest reading; speed is the last 5 seconds' distance over their
