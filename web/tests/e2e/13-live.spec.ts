@@ -12,6 +12,10 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 // @ts-expect-error no type declarations for the simulator modules
 import { authAdmin, createSimulatedWalker, postIngest } from "../../../simulator/lib/stack.mjs";
+// @ts-expect-error no type declarations for the simulator modules
+import { live as liveCfg } from "../../../simulator/config.mjs";
+// @ts-expect-error no type declarations for the simulator modules
+import { loopLeadSeconds } from "../../../simulator/lib/live-device.mjs";
 import { JUDGING, repoRoot, reportDir, signIn, simLogin, withDb, type Db } from "../support";
 
 const EMAIL = "simulated-live-user@example.test";
@@ -692,6 +696,21 @@ test("a hidden tab stops asking; shown again it catches up at once; the layout h
   }
 });
 
+// Every `sim:live` run begins with the stand-up: a push on the walker with the wheels still, then
+// the walk. Its length is repeatable (3 to 8 whole seconds, 7 for a run's first), so it is asked
+// of the simulator's own function instead of guessed.
+const STAND_UP_SECONDS: number = loopLeadSeconds(liveCfg);
+// Walking reads 106 lb, a slow rise and fall of 4 and scatter of at most 7.5: 94.5 to 117.5 lb.
+// The tests allow 85 to 127. A stand-up peaks at 1.4 to 1.8 times 106 with the same scatter:
+// under 199 lb.
+const WALKING_LB = [85, 127], SPIKE_MOST_LB = 199;
+
+/** One render of the Live page: the weight now, the speed now (0 with the wheels still) and the walk's walking seconds (0 before it). */
+const liveNow = (page: Page) => page.evaluate(() => {
+  const value = (id: string) => Number(document.querySelector(`[data-testid=${id}]`)?.getAttribute("data-value"));
+  return { weight: value("live-weight"), speed: value("live-speed"), walkTime: value("live-walk-time") };
+});
+
 /** Starts `npm run sim:live` for the saved simulated login; `stop` ends it and takes out what it added. */
 function runSimLive(minutes: number) {
   const login = simLogin();
@@ -724,8 +743,13 @@ test("while live, the status card does not change from one second to the next an
   try {
     await signIn(page, sim.login);
     await expect(status(page)).toHaveText("Live", { timeout: 20_000 });
-    await expect.poll(() => num(page, "live-walk-time")).toBeGreaterThanOrEqual(4);
+    // The run begins with the stand-up, wheels still: the 4 walking seconds come after it. The
+    // wait is the page's own walking time, allowed the stand-up's length on top of the usual 10 s.
+    await expect.poll(() => num(page, "live-walk-time"), { timeout: (STAND_UP_SECONDS + 10) * 1000 }).toBeGreaterThanOrEqual(4);
     await expect(page.getByTestId("live-speed")).not.toHaveText("–");
+    const walkingNow = await liveNow(page);
+    expect(walkingNow.speed).toBeGreaterThan(0.5);
+    expect(walkingNow.weight).toBeLessThan(WALKING_LB[1]);
 
     // Every 100 ms for 5 seconds: the card's text and box, and every live number's text and box.
     const samples = await page.evaluate(async (ids) => {
@@ -777,16 +801,37 @@ test("while live, the status card does not change from one second to the next an
 
 test("`npm run sim:live` feeds the Live page of the saved simulated login", async ({ page }) => {
   test.setTimeout(120_000);
-  const sim = runSimLive(0.3);
+  // Signed in before the device starts, so the page is watching from the run's first second.
+  await signIn(page, simLogin());
+  await expect(page).toHaveURL(/#\/live$/);
+  await expect(page.getByTestId("simulated-label")).toHaveText("Simulated data");
+  // The stand-up's seconds, then 17 seconds of walking (it ran 18 s, all walking, before the spikes).
+  const sim = runSimLive((STAND_UP_SECONDS + 17) / 60);
   try {
-    await signIn(page, sim.login);
-    await expect(page).toHaveURL(/#\/live$/);
-    await expect(page.getByTestId("simulated-label")).toHaveText("Simulated data");
-    // The loop starts with a walk: about 106 lb on the walker and counts on both wheels.
     await expect(status(page)).toHaveText("Live", { timeout: 20_000 });
-    await expect.poll(() => num(page, "live-weight")).toBeGreaterThan(85);
-    expect(await num(page, "live-weight")).toBeLessThan(127);
+    // The run begins with the stand-up: a push above anything walking reads, the wheels still and
+    // no walk begun. Every reading the page shows is kept, a look every 100 ms, until the walk has begun.
+    const seen: { weight: number; speed: number; walkTime: number }[] = [];
+    await expect.poll(async () => {
+      seen.push(await liveNow(page));
+      return seen[seen.length - 1].walkTime;
+    }, { timeout: (STAND_UP_SECONDS + 10) * 1000, intervals: [100] }).toBeGreaterThanOrEqual(1);
+    const standing = seen.filter((x) => x.walkTime === 0 && x.speed === 0);
+    const push = Math.max(...standing.map((x) => x.weight));
+    expect(push, `the stand-up, of ${JSON.stringify(seen)}`).toBeGreaterThan(WALKING_LB[1]);
+    expect(push).toBeLessThan(SPIKE_MOST_LB);
+    // Then the walk: about 106 lb on the walker and counts on both wheels. From here on every
+    // reading the page shows is a walking one, inside the walking range, for 4 more walking seconds.
     await expect.poll(() => num(page, "live-speed")).toBeGreaterThan(0.5);
+    const walked: { weight: number; speed: number; walkTime: number }[] = [];
+    await expect.poll(async () => {
+      walked.push(await liveNow(page));
+      return walked[walked.length - 1].walkTime;
+    }, { intervals: [100] }).toBeGreaterThanOrEqual(6);
+    for (const x of walked) {
+      expect(x.weight, JSON.stringify(walked)).toBeGreaterThan(WALKING_LB[0]);
+      expect(x.weight, JSON.stringify(walked)).toBeLessThan(WALKING_LB[1]);
+    }
     await expect.poll(() => attr(page, "live-weight-chart", "data-points")).toBeGreaterThanOrEqual(8);
     await expect.poll(() => num(page, "live-walk-time")).toBeGreaterThanOrEqual(8);
     await shot(page, "sim");

@@ -472,6 +472,8 @@ worked by hand in the test's own comments:
 | `01_control.test.mjs` "upload failures…" | The view has two more fields, `doing` and `loadPollSeconds` |
 | `03_server.test.mjs` "the command…" | The stand-up first, a sit-down after Stop, a stand-up after Start |
 | `browser/01-states.spec.ts`, `browser/02-live.spec.ts` | The same in a browser: the stand-up from sleep, the sit-down after Stop, more time |
+| `web/tests/e2e/13-live.spec.ts` "`npm run sim:live` feeds the Live page…" | The page is signed in before the device starts and the run is the stand-up's length (7 s, asked of `loopLeadSeconds`) plus 17 s. It first checks the stand-up was seen (over 127 lb and under 199, speed 0, no walk begun), then that every reading shown over the next walking seconds is 85 to 127 lb. Why: the run now begins with the stand-up, so the first reading is a push, not walking |
+| `web/tests/e2e/13-live.spec.ts` "while live, the status card does not change…" | The wait for 4 walking seconds is allowed the stand-up's length on top of the usual 10 s, and the reading is checked to be a walking one (speed over 0.5 mph, under 127 lb) before the card is watched. Why: the wheels are still for the stand-up's 7 s, so walking begins later |
 | `web/tests/e2e/13-live.spec.ts` "last session on Live…" | The walker's zone is chosen so that it is about noon there; the midnight case is its own test |
 | `npm run test:gui:unit` | The control, rig, server and command tests (no database, no browser) |
 | `npm run test:gui:browser` | The browser tests (needs the stack, the year loaded and the web app built) |
