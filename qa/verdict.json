@@ -1,27 +1,29 @@
 {
   "phase": "2-m10",
-  "result": "FAIL",
-  "must_fail": [
-    "web/tests/e2e/13-live.spec.ts: two tests that run `npm run sim:live` were not re-pointed for the stand-up that now starts every run. 'npm run sim:live feeds the Live page' reads 143.3 lb where it expects under 127 (it sees the stand-up peak); 'while live, the status card does not change' waits 10 s for 4 walking seconds and gets 0 (the stand-up takes up to 8 s). 4 failures (phone and wide) in check:live, both runs identical, and again in check:m3. Not an environment error. docs/checks.md does not list these two among the re-pointed tests. Fix: app-engineer re-points both (wait for the walk after the stand-up, or longer polls) and lists them."
-  ],
+  "result": "PASS",
+  "must_fail": [],
   "should_notes": [
-    "Fixture simulator/tests/fixtures/main-loop.json regenerated from main's code: 690 rows, 0 mismatches. It is main's own output.",
-    "Device wake rule unchanged (only a comment differs). Sleeping-walker table in docs (worst 4 s lost, best 0; in-loop 8s:1, 7s:0, 6s:4, 5s:3, 4s:2, 3s:1) matches the code and the test's hand-worked table.",
-    "Docs figures table matches the summary SQL: walking seconds from wheel counts only, so the sit-down adds one and the stand-up none; peak weight is taken over walking seconds only.",
-    "Peak 1.4 to 1.8 times 106 lb (148 to 191), at most 198 lb total with scatter, one cell at most 109 lb against the 110 lb bench range and 441 lb cell. This is tight against 110; fine, but the margin is about 1 lb.",
-    "Screenshots: the spike reads as a push; SIMULATED DATA is visible in the window. Only 3 of the expected window states were captured (no standing-up or sitting-down shot).",
-    "All spike values marked [assumed]; no hardware claim. Scan of the branch for secrets, tokens, emails and home paths: clean."
+    "Re-check after fix 74c9d87 (only web/tests/e2e/13-live.spec.ts and docs/checks.md): the two sim:live tests are honestly re-pointed. 'feeds the Live page' still bounds every walking reading at 85 to 127 lb (all readings after the walk begins) and now also asserts the stand-up was seen (weight over 127 and under 199 with wheels still and no walk time). 'status card does not change' waits the stand-up's length, then asserts speed over 0.5 and weight under 127. Nothing deleted or loosened.",
+    "Fixture simulator/tests/fixtures/main-loop.json regenerated from main's own code: 345 rows per wheel setting, 0 mismatches. It is main's output, not the new code's.",
+    "Device rules unchanged (LiveDevice differs only by a comment). By hand: asleep at loop second 298, it looks at 303 ... 343; a 6 s stand-up begins 339 and is seen at 343 (4 lost); a 7 s one begins 338 and is seen at once (0 lost). Docs match, and the test runs the real device over 300 loops.",
+    "Docs figures table matches the summary SQL (moving = wheel in this or the previous second; peak and average weight over moving seconds only). Minor: the sit-down's first second can read about 135 lb with scatter, the docs say about 132.",
+    "Peak 1.4 to 1.8 times 106 lb = 148 to 191 lb, at most about 198 lb total with scatter; one cell at most 109 lb against the 110 lb bench range (margin about 1 lb) and the 441 lb cell.",
+    "Screenshots read well: stand-up rises fast to about 145 lb and eases to walking, sit-down rises to about 180 lb then drops to 0; SIMULATED DATA visible in the window; notes 'Standing up' and 'Sitting down' fit without overlap.",
+    "check:m3 first run: 1 failure, phone run of 13-live 'awake and not in use...', a Playwright 'route.fetch: Test ended' teardown race (the wide run of it passed); rerun: 125 passed, 0 failed.",
+    "All spike values marked [assumed]; no hardware claim. sim:year, ingest, migrations and firmware untouched (diff against main). Scan of the branch for secrets, tokens, emails and home paths: clean."
   ],
   "checks": [
     { "check": "check:m1", "test": "supabase database tests", "result": "pass (66/66)" },
     { "check": "check:m2", "test": "ingest and summaries", "result": "pass (45/45)" },
-    { "check": "check:m4", "test": "m4 suites", "result": "pass (3, 7 and 28)" },
-    { "check": "check:live", "test": "db, firmware and sim suites, then web", "result": "FAIL: unit and sim tests pass, 4 e2e failures in 13-live.spec.ts, same on rerun" },
-    { "check": "check:pages", "test": "pages suites", "result": "pass (18 tests, 6 unit)" },
+    { "check": "check:m4", "test": "m4 suites", "result": "pass (3, 7, 3 and 28)" },
+    { "check": "check:live", "test": "db, firmware, sim suites, web unit, browser", "result": "pass (sim 19+3+17, web 98 unit, 22 browser)" },
+    { "check": "check:pages", "test": "pages suites", "result": "pass (18 tests, 6 unit, 18 browser)" },
     { "check": "check:gui", "test": "gui suites and browser specs", "result": "pass (29 tests, 6 browser)" },
-    { "check": "check:m3", "test": "m3 suites and web e2e", "result": "FAIL: the same 4 e2e tests (121 passed)" },
-    { "check": "spike lengths, repeatability, peaks, push shape, wheels still", "test": "simulator/tests/06_live.test.mjs", "result": "pass" },
+    { "check": "check:m3", "test": "m3 suites and web e2e", "result": "pass on rerun (125 passed); first run 1 teardown race, 124 passed" },
+    { "check": "spike lengths 3 to 8 s, not all equal, repeatable, peaks, wheels still, push shape", "test": "simulator/tests/06_live.test.mjs", "result": "pass" },
     { "check": "loop reads as on main", "test": "06_live.test.mjs against main-loop.json", "result": "pass, fixture verified against main" },
+    { "check": "sleeping walker wake rule", "test": "06_live.test.mjs, 300 loops through the real device", "result": "pass" },
+    { "check": "manual Start and Stop, press during a spike", "test": "simulator/gui/tests/01_control.test.mjs", "result": "pass" },
     { "check": "whole loop accepted by ingest", "test": "06_live.test.mjs", "result": "pass" },
     { "check": "yesterday note on one line, tested just after the walker's midnight", "test": "web/tests/e2e/13-live.spec.ts", "result": "pass" }
   ],
